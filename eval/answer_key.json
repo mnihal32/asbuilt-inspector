@@ -1,5 +1,5 @@
 {
-  "_note": "Expected result per photo. Parts listed under 'absent' must be reported missing or suspect; every other part that is visible in the CAD view must be reported present. Derived by inspecting the images: TestImage* are edited copies of the TestCase1 photo; the TestCase2 photo genuinely lacks its top two plate bolts.",
+  "_note": "Expected result per photo. Parts listed under 'absent' (removed, replaced or defaced) must be reported missing or suspect; every other part that is visible in the CAD view must be reported present, except a part whose outline runs along an absent part (the washer under an edited bolt head): the edit changes it too, so either answer is accepted and a flag is counted as 'linked'. Derived by inspecting the images: TestImage* are edited copies of the TestCase1 photo; the TestCase2 photo genuinely lacks its top two plate bolts.",
   "TestCase1": {
     "BG_00.png": {"absent": [], "why": "Untouched photo of the assembled box."},
     "BG_00_TestImage.png": {
@@ -7,8 +7,8 @@
       "why": "Top-right bolt and its washer erased."
     },
     "BG_00_TestImage2.png": {
-      "absent": ["hex nut style 1 gradeab_iso-7_BRep_1.021"],
-      "why": "Top-right bolt head replaced by a pixelated patch; the washer ring remains."
+      "absent": ["hex nut style 1 gradeab_iso-7_BRep_1.021", "large_washer_1"],
+      "why": "Top-right bolt and washer cut out, turned about 70 degrees and pasted back as a pixelated copy over a painted patch."
     },
     "BG_00_TestImage3.png": {
       "absent": ["hex nut style 1 gradeab_iso-7_BRep_1.017"],
