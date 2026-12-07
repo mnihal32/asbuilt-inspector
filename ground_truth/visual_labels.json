@@ -1,0 +1,54 @@
+{
+  "_about": "Human visual labels for INSPECTABLE parts only (visibility comes from the mask rule in asbuilt/visibility.py). BG_00.png carries a label for every inspectable part. A TestImage lists only parts whose pixels were edited (>=1% of the part's pixels changed vs BG_00); every other part inherits the BG_00 label, which scripts/build_gt.py checks by measurement. Accepting the set as provisional does not change any certainty level: visual labels stay visual judgements, not verified facts.",
+  "certainty_levels": {
+    "visual_clear": "Unambiguous on the crop (a bolt head is plainly there; a hole is plainly empty). Scored in the primary evaluation once approved.",
+    "visual_judgement": "An interpretation reasonable people could dispute. Has an 'alternative'. Scored separately under both readings, never in the primary numbers.",
+    "uncertain": "Cannot be decided from the data. Never scored."
+  },
+  "labeller": "Claude, from outputs/labelling/*.jpg crops, 2026-12-07",
+  "review_status": "provisional (accepted by the user on 2026-12-07 as a provisional ground-truth set)",
+  "cases": {
+    "TestCase1": {
+      "BG_00.png": {
+        "box": {"label": "present", "certainty": "visual_clear", "basis": "Box body fills its outline."},
+        "large_washer_1": {"label": "present", "certainty": "visual_clear", "basis": "Washer ring visible around the top-right bolt head."},
+        "large_washer_2": {"label": "present", "certainty": "visual_clear", "basis": "Washer ring visible around the centre bolt head."},
+        "large_washer_3": {"label": "present", "certainty": "visual_clear", "basis": "Washer ring visible around the bottom-right bolt head."},
+        "large_washer_4": {"label": "present", "certainty": "visual_clear", "basis": "Washer ring visible around the top-left bolt head."},
+        "large_washer_5": {"label": "present", "certainty": "visual_clear", "basis": "Washer ring visible around the bottom-left bolt head."},
+        "M8_nuts_3": {"label": "present", "certainty": "visual_clear", "basis": "Nut on the threaded stud inside the right wall, as in CAD."},
+        "hex nut style 1 gradeab_iso-7_BRep_1.017": {"label": "present", "certainty": "visual_clear", "basis": "Top-left bolt head (stamped hex head) visible."},
+        "hex nut style 1 gradeab_iso-7_BRep_1.018": {"label": "present", "certainty": "visual_clear", "basis": "Bottom-left bolt head visible."},
+        "hex nut style 1 gradeab_iso-7_BRep_1.019": {"label": "present", "certainty": "visual_clear", "basis": "Bottom-right bolt head visible."},
+        "hex nut style 1 gradeab_iso-7_BRep_1.020": {"label": "present", "certainty": "visual_clear", "basis": "Centre bolt head visible."},
+        "hex nut style 1 gradeab_iso-7_BRep_1.021": {"label": "present", "certainty": "visual_clear", "basis": "Top-right bolt head visible."},
+        "hex nut style 1 gradeab_iso-7_BRep_1.028": {"label": "present", "certainty": "visual_clear", "basis": "Threaded stud end inside the right wall visible, as in CAD."},
+        "hex nut style 1 gradeab_iso-7_BRep_1.003": {"label": "uncertain", "certainty": "uncertain", "basis": "CAD shows a side bolt head sticking out past the box's left edge; the photo shows only carpet there (outputs/labelling/zoom_v27_wide.jpg). Either the bolt is missing, or the photo's camera angle differs slightly (the box's left face is visible in CAD but not in the photo), which would hide it.", "alternative": "missing"}
+      },
+      "BG_00_TestImage.png": {
+        "hex nut style 1 gradeab_iso-7_BRep_1.021": {"label": "missing", "certainty": "visual_clear", "basis": "Top-right bolt head painted over with flat panel grey (70% of its pixels changed)."},
+        "large_washer_1": {"label": "missing", "certainty": "visual_clear", "basis": "Washer under the top-right bolt painted over with flat panel grey."}
+      },
+      "BG_00_TestImage2.png": {
+        "hex nut style 1 gradeab_iso-7_BRep_1.021": {"label": "present", "certainty": "visual_judgement", "basis": "Same head re-pasted rotated about 71 deg (SIFT similarity fit, 99/100 inliers, scale 1.00) with a smeared grey border. A head and its stamp are still visible; turning a bolt on its axis is not an assembly defect.", "alternative": "missing_or_suspect (if the edit is read as 'part replaced by a foreign patch')"},
+        "large_washer_1": {"label": "present", "certainty": "visual_judgement", "basis": "Washer ring re-pasted with the head, still visible.", "alternative": "missing_or_suspect"}
+      },
+      "BG_00_TestImage3.png": {
+        "hex nut style 1 gradeab_iso-7_BRep_1.017": {"label": "occluded", "certainty": "visual_judgement", "basis": "Dark scribble over about 41% of the top-left head; washer and parts of the head still show. The bolt is covered, not shown to be gone. Expected system output: needs review.", "alternative": "missing_or_suspect"},
+        "large_washer_4": {"label": "present", "certainty": "visual_clear", "basis": "Scribble touches only the inner edge of the washer ring; ring still visible."}
+      }
+    },
+    "TestCase2": {
+      "BG_00.png": {
+        "Box": {"label": "present", "certainty": "visual_clear", "basis": "Box body fills its outline."},
+        "Side cover-1": {"label": "present", "certainty": "visual_clear", "basis": "Mounting plate present (grey in photo, pink in CAD)."},
+        "Bolts_M8_1": {"label": "missing", "certainty": "visual_clear", "basis": "Top-right plate hole is empty; no head."},
+        "Bolts_M8_2": {"label": "missing", "certainty": "visual_clear", "basis": "Top-left plate hole is empty; no head."},
+        "Bolts_M8_3": {"label": "present", "certainty": "visual_clear", "basis": "Bottom-right plate bolt head visible."},
+        "Bolts_M8_4": {"label": "present", "certainty": "visual_clear", "basis": "Bottom-left plate bolt head visible."},
+        "Bolts_M10_1": {"label": "present", "certainty": "visual_clear", "basis": "Upper side bolt head sticks out past the box's left edge, as in CAD."},
+        "Bolts_M10_5": {"label": "present", "certainty": "visual_clear", "basis": "Lower side bolt head sticks out past the box's left edge, as in CAD."}
+      }
+    }
+  }
+}
