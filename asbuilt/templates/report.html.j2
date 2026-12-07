@@ -11,7 +11,7 @@
   --ink: #111830; --ink-2: #4A5470; --ink-3: #626C87; --line: #E2E6EF; --paper: #FFFFFF; --paper-2: #F4F6FA;
   --ok-bg: #E9F5DE; --ok-fg: #2C6510; --bad-bg: #FDE7E7; --bad-fg: #A3242A; --sus-bg: #FFF0D2; --sus-fg: #855000;
   --hid-bg: #EDF0F5; --hid-fg: #4A5470;
-  --ov-ok: #9BE15D; --ov-bad: #FF4A52; --ov-sus: #FFB21E;
+  --ov-ok: #9BE15D; --ov-bad: #FF4A52; --ov-sus: #FFB21E; --ov-unc: #E6EAF2;
   --page-w: 794px; --page-h: 1123px; --pad: 34px;
 }
 * { box-sizing: border-box; }
@@ -69,7 +69,8 @@ figcaption b { color: var(--ink); font-weight: 500; }
 .ov .present { stroke: var(--ov-ok); stroke-width: 2; }
 .ov .missing { stroke: var(--ov-bad); stroke-width: 2.6; fill: rgba(255, 74, 82, .30); }
 .ov .suspect { stroke: var(--ov-sus); stroke-width: 2.6; stroke-dasharray: 5 3; fill: rgba(255, 178, 30, .28); }
-.ov g:hover .present, .ov g:hover .missing, .ov g:hover .suspect { stroke-width: 4; }
+.ov .unconfirmed { stroke: var(--ov-unc); stroke-width: 2.2; stroke-dasharray: 2 3; }
+.ov g:hover .present, .ov g:hover .missing, .ov g:hover .suspect, .ov g:hover .unconfirmed { stroke-width: 4; }
 .ov text { font-family: "Rubik", sans-serif; font-weight: 600; paint-order: stroke; stroke: var(--navy); stroke-linejoin: round; }
 .ov text.missing { fill: #FFD0D2; } .ov text.suspect { fill: #FFE3A8; }
 
@@ -81,6 +82,7 @@ figcaption b { color: var(--ink); font-weight: 500; }
 .chip.missing { background: var(--bad-bg); color: var(--bad-fg); }
 .chip.suspect { background: var(--sus-bg); color: var(--sus-fg); }
 .chip.not_visible { background: var(--hid-bg); color: var(--hid-fg); }
+.chip.unconfirmed { background: var(--hid-bg); color: var(--ink); box-shadow: inset 0 0 0 1px #B9C1D3; }
 
 /* tables */
 table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
@@ -127,9 +129,10 @@ pre.code { margin: 0; background: var(--navy); color: #DDE3F0; border-radius: 8p
   'present': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
   'missing': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>',
   'suspect': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>',
-  'not_visible': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.1A10 10 0 0 1 12 5c7 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6A17 17 0 0 0 2 12s3 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/></svg>'
+  'not_visible': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.1A10 10 0 0 1 12 5c7 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6A17 17 0 0 0 2 12s3 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/></svg>',
+  'unconfirmed': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M9.2 9.3a3 3 0 0 1 5.6 1c0 2-3 2.6-3 4.2M12 17.6h.01"/></svg>'
 } %}
-{% set label = {'present': 'Present', 'missing': 'Missing', 'suspect': 'Suspect', 'not_visible': 'Not visible'} %}
+{% set label = {'present': 'Present', 'missing': 'Missing', 'suspect': 'Suspect', 'unconfirmed': 'Unconfirmed', 'not_visible': 'Not visible'} %}
 
 {# fs: label size in viewBox units. The SVG is scaled to its figure, so fs = viewBox width / display width x wanted px. #}
 {% macro overlay(block, which, w, h, labels=True, fs=None) -%}
@@ -148,7 +151,7 @@ pre.code { margin: 0; background: var(--navy); color: #DDE3F0; border-radius: 8p
 
 {% macro legend(c) -%}
 <div class="legend">
-  {% for s in ['present','missing','suspect','not_visible'] %}<span class="chip {{ s }}">{{ icons[s]|safe }}{{ label[s] }} · {{ c[s] }}</span>{% endfor %}
+  {% for s in ['present','missing','suspect','unconfirmed','not_visible'] %}<span class="chip {{ s }}">{{ icons[s]|safe }}{{ label[s] }} · {{ c[s] }}</span>{% endfor %}
 </div>
 {%- endmacro %}
 
@@ -161,7 +164,7 @@ pre.code { margin: 0; background: var(--navy); color: #DDE3F0; border-radius: 8p
   <header class="band">
     <div>
       <h1>As-built vs as-designed inspection</h1>
-      <p>Checks every part in the CAD part list against a photo of the real assembly and reports it as present, missing or not visible, with evidence. AI Developer Intern assignment for VizExperts.</p>
+      <p>Checks every part in the CAD part list against a photo of the real assembly and reports it as present, missing, unconfirmed or not visible, with evidence. AI Developer Intern assignment for VizExperts.</p>
     </div>
     <div class="who">
       <div><strong>{{ meta.name }}</strong><br>{{ meta.reg }} · {{ meta.college }}<br>{{ meta.date }}</div>
@@ -172,7 +175,7 @@ pre.code { margin: 0; background: var(--navy); color: #DDE3F0; border-radius: 8p
     {% set b = tc2.photo %}
     <div class="case"><span class="tag">TestCase2 · back panel with mounting plate · {{ b.photo }}</span><span class="tag">{{ b.seconds }} s on a laptop</span></div>
     <div class="verdict {{ b.tone }}"><span class="ico">{{ icons['missing' if b.tone == 'bad' else 'present']|safe }}</span><h2>{{ b.headline }}</h2></div>
-    <p class="sub">{% if b.flagged %}{% for r in b.flagged %}{{ r.short }} ({{ r.where }}){% if not loop.last %} and {% endif %}{% endfor %}: the CAD expects a part here and the photo shows none. {% endif %}{{ b.hidden|length }} listed parts are hidden from this camera angle, so they are reported as not visible, not as missing.</p>
+    <p class="sub">{% if b.flagged %}{% for r in b.flagged %}{{ r.short }} ({{ r.where }}){% if not loop.last %} and {% endif %}{% endfor %}: the CAD expects a part here and the photo shows none. {% endif %}{{ b.hidden|length }} listed parts are hidden from this camera angle, so they are reported as not visible, not as missing.{% if b.unconfirmed %} {{ b.unconfirmed|join(' and ') }} lie edge-on along the box edge, where an outline match proves nothing: unconfirmed, not present.{% endif %}</p>
     <div class="pair">
       <figure><div class="shot"><img src="{{ tc2.cad_img }}" alt="CAD render with part outlines">{{ overlay(b, 'cad', b.w, b.h) }}</div>
         <figcaption><span><b>As designed</b> · CAD render, parts outlined by result</span></figcaption></figure>
@@ -181,7 +184,7 @@ pre.code { margin: 0; background: var(--navy); color: #DDE3F0; border-radius: 8p
     </div>
     {{ legend(b.counts) }}
     <table>
-      <thead><tr><th style="width:92px">Result</th><th>Part</th><th>Evidence</th><th style="width:96px">CAD · photo</th><th class="num" style="width:62px">Confidence</th></tr></thead>
+      <thead><tr><th style="width:96px">Result</th><th style="width:96px">Part</th><th>Evidence</th><th style="width:96px">CAD · photo</th><th class="num" style="width:62px">Confidence</th></tr></thead>
       <tbody>
       {% for r in b.rows %}
         <tr class="{{ 'flag' if r.status in ['missing','suspect'] else '' }}">
@@ -204,7 +207,7 @@ pre.code { margin: 0; background: var(--navy); color: #DDE3F0; border-radius: 8p
   <div class="minihead"><b>TestCase1 · front panel</b><span>One CAD view, four photos: the original and three edited copies</span></div>
   <div class="body">
     <h2>Each edit is caught; the untouched photo passes</h2>
-    <p class="sub">{{ tc1.n_visible }} of {{ tc1.n_parts }} listed parts are visible from this angle: five bolt heads, five washers, the box and the side fasteners. The other {{ tc1.n_parts - tc1.n_visible }} appear in the mask only as render speckle and are reported as not visible.</p>
+    <p class="sub">{{ tc1.n_visible }} of {{ tc1.n_parts }} listed parts are visible from this angle: five bolt heads, five washers, the box and the side fasteners. The other {{ tc1.n_parts - tc1.n_visible }} appear in the mask only as render speckle and are reported as not visible.{% if tc1.photos[0].unconfirmed %} The {{ tc1.photos[0].unconfirmed|length }} side fasteners are thin and edge-on, so they are unconfirmed (dotted outline).{% endif %}</p>
     <div class="grid3">
       <figure class="cell"><div class="shot"><img src="{{ tc1.cad_img }}" alt="TestCase1 CAD render">{{ overlay(tc1.photos[0], 'cad', tc1.photos[0].w, tc1.photos[0].h, labels=False) }}</div>
         <h3 class="ct">As designed (CAD)</h3><p class="line muted">Visible parts outlined</p></figure>
@@ -263,32 +266,35 @@ pre.code { margin: 0; background: var(--navy); color: #DDE3F0; border-radius: 8p
         <h3>Synthetic stress test · erase each component</h3>
         <div class="kpis">
           <div class="kpi"><b>{{ stress.caught }}/{{ stress.n }}</b><span>erased parts caught</span></div>
+          <div class="kpi"><b>{{ stress.misses|length }}</b><span>erased, still called present</span></div>
           <div class="kpi"><b>{{ stress.false_alarms }}</b><span>unrelated false alarms</span></div>
         </div>
         <ul class="sq small">
           <li><b>{{ stress.linked }}</b> linked flags: erasing a bolt head also breaks the outline of the washer it sits in (and vice versa). Physically the two come off together, so these are counted apart from false alarms.</li>
-          {% if stress.misses %}<li><b>Missed:</b> {{ stress.misses|join(', ') }}. These are thin parts seen edge-on that lie along the box silhouette, so erasing them leaves the outline edges in place. A depth camera or a second view would resolve them.</li>{% endif %}
+          {% if stress.unconfirmed %}<li><b>Unconfirmed, not present:</b> {{ stress.unconfirmed|join(', ') }}. Thin parts seen edge-on along the box silhouette: erasing them leaves the box's edges in place. The erase-and-recheck spots this, so the inspector declines to call them present. A second view or depth would settle them.</li>{% endif %}
+          {% if stress.misses %}<li><b>Missed:</b> {{ stress.misses|join(', ') }}: erased, but still reported present.</li>{% endif %}
         </ul>
       </div>
     </div>
 
     <h3>How it decides</h3>
-    <svg class="diagram" viewBox="0 0 726 132" role="img" aria-label="Pipeline: part list and mask, remove render speckle, align CAD to photo, per-part evidence, decision, report">
+    <svg class="diagram" viewBox="0 0 726 148" role="img" aria-label="Pipeline: part list and mask, remove render speckle, align CAD to photo, per-part evidence (edge outline, erase-and-recheck, appearance), decision, report">
       <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="#4A5470"/></marker></defs>
       <style>.bx{fill:#F4F6FA;stroke:#D4DAE6}.bxn{fill:#000E30}.t{font:500 11px Rubik,sans-serif;fill:#111830}.tn{font:600 11px Rubik,sans-serif;fill:#B4DD21}.s{font:400 9.5px Rubik,sans-serif;fill:#4A5470}.sn{font:400 9.5px Rubik,sans-serif;fill:#C9D0E2}.ln{stroke:#4A5470;stroke-width:1.2;fill:none}</style>
-      <rect class="bx" x="0" y="20" width="108" height="92" rx="8"/><text class="t" x="10" y="42">CAD part list</text><text class="s" x="10" y="58">mask (part id in</text><text class="s" x="10" y="71">red channel), JSON,</text><text class="s" x="10" y="84">CAD render, photo</text>
-      <path class="ln" d="M110 66h12" marker-end="url(#ar)"/>
-      <rect class="bx" x="124" y="20" width="108" height="92" rx="8"/><text class="t" x="134" y="42">Clean the mask</text><text class="s" x="134" y="58">drop render speckle</text><text class="s" x="134" y="71">of hidden parts;</text><text class="s" x="134" y="84">keep solid regions</text>
-      <path class="ln" d="M234 66h12" marker-end="url(#ar)"/>
-      <rect class="bx" x="248" y="20" width="108" height="92" rx="8"/><text class="t" x="258" y="42">Align</text><text class="s" x="258" y="58">fit offset + scale of</text><text class="s" x="258" y="71">all outlines to the</text><text class="s" x="258" y="84">photo's edges</text>
-      <path class="ln" d="M358 66h12" marker-end="url(#ar)"/>
-      <rect class="bxn" x="372" y="8" width="144" height="116" rx="8"/><text class="tn" x="382" y="30">Evidence per part</text>
-      <text class="sn" x="382" y="48">1 Edge outline: do photo</text><text class="sn" x="382" y="61">edges follow the CAD shape?</text><text class="sn" x="382" y="74">(colour ignored)</text>
-      <text class="sn" x="382" y="92">2 Appearance (DINOv2): does it</text><text class="sn" x="382" y="105">look like its identical parts?</text>
-      <path class="ln" d="M518 66h12" marker-end="url(#ar)"/>
-      <rect class="bx" x="532" y="20" width="88" height="92" rx="8"/><text class="t" x="542" y="42">Decide</text><text class="s" x="542" y="58">present, missing,</text><text class="s" x="542" y="71">suspect or not</text><text class="s" x="542" y="84">visible + confidence</text>
-      <path class="ln" d="M622 66h12" marker-end="url(#ar)"/>
-      <rect class="bx" x="636" y="20" width="90" height="92" rx="8"/><text class="t" x="646" y="42">Report</text><text class="s" x="646" y="58">this PDF, HTML</text><text class="s" x="646" y="71">with hover, JSON</text><text class="s" x="646" y="84">defect log</text>
+      <rect class="bx" x="0" y="28" width="108" height="92" rx="8"/><text class="t" x="10" y="50">CAD part list</text><text class="s" x="10" y="66">mask (part id in</text><text class="s" x="10" y="79">red channel), JSON,</text><text class="s" x="10" y="92">CAD render, photo</text>
+      <path class="ln" d="M110 74h12" marker-end="url(#ar)"/>
+      <rect class="bx" x="124" y="28" width="108" height="92" rx="8"/><text class="t" x="134" y="50">Clean the mask</text><text class="s" x="134" y="66">drop render speckle</text><text class="s" x="134" y="79">of hidden parts;</text><text class="s" x="134" y="92">keep solid regions</text>
+      <path class="ln" d="M234 74h12" marker-end="url(#ar)"/>
+      <rect class="bx" x="248" y="28" width="108" height="92" rx="8"/><text class="t" x="258" y="50">Align</text><text class="s" x="258" y="66">fit offset + scale of</text><text class="s" x="258" y="79">all outlines to the</text><text class="s" x="258" y="92">photo's edges</text>
+      <path class="ln" d="M358 74h12" marker-end="url(#ar)"/>
+      <rect class="bxn" x="372" y="2" width="144" height="144" rx="8"/><text class="tn" x="382" y="22">Evidence per part</text>
+      <text class="sn" x="382" y="40">1 Edge outline: do photo</text><text class="sn" x="382" y="53">edges follow the CAD shape?</text><text class="sn" x="382" y="66">(colour ignored)</text>
+      <text class="sn" x="382" y="84">2 Erase and recheck: does</text><text class="sn" x="382" y="97">the outline vanish with it?</text>
+      <text class="sn" x="382" y="115">3 Looks like its identical</text><text class="sn" x="382" y="128">parts? (DINOv2 features)</text>
+      <path class="ln" d="M518 74h12" marker-end="url(#ar)"/>
+      <rect class="bx" x="532" y="28" width="88" height="92" rx="8"/><text class="t" x="542" y="48">Decide</text><text class="s" x="542" y="63">present, missing,</text><text class="s" x="542" y="75">suspect,</text><text class="s" x="542" y="87">unconfirmed or</text><text class="s" x="542" y="99">not visible, with</text><text class="s" x="542" y="111">a confidence</text>
+      <path class="ln" d="M622 74h12" marker-end="url(#ar)"/>
+      <rect class="bx" x="636" y="28" width="90" height="92" rx="8"/><text class="t" x="646" y="50">Report</text><text class="s" x="646" y="66">this PDF, HTML</text><text class="s" x="646" y="79">with hover, JSON</text><text class="s" x="646" y="92">defect log</text>
     </svg>
 
     <div class="cols" style="margin-top:6px">

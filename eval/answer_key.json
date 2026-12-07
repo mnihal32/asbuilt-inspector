@@ -8,7 +8,7 @@
     },
     "BG_00_TestImage2.png": {
       "absent": ["hex nut style 1 gradeab_iso-7_BRep_1.021", "large_washer_1"],
-      "why": "Top-right bolt and washer replaced by an enlarged, pixelated copy pasted over a painted patch."
+      "why": "Top-right bolt and washer cut out, turned about 70 degrees and pasted back as a pixelated copy over a painted patch."
     },
     "BG_00_TestImage3.png": {
       "absent": ["hex nut style 1 gradeab_iso-7_BRep_1.017"],

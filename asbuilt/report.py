@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-from .pipeline import MISSING, NOT_VISIBLE, PRESENT, SUSPECT, ImageResult, Inspector
+from .pipeline import MISSING, NOT_VISIBLE, PRESENT, SUSPECT, UNCONFIRMED, ImageResult, Inspector
 from .visualize import evidence_pair, jpeg_uri, label_anchor, object_view, part_path
 
 HERE = Path(__file__).parent
@@ -33,15 +33,17 @@ def where(t, view) -> str:
 
 
 def verdict(res: ImageResult) -> tuple[str, str]:
+    """Headline over the parts the photo can settle; unconfirmed ones are named apart."""
     c = res.counts()
-    n_vis = c[PRESENT] + c[MISSING] + c[SUSPECT]
+    n = c[PRESENT] + c[MISSING] + c[SUSPECT]
     bad = c[MISSING] + c[SUSPECT]
+    tail = f", {c[UNCONFIRMED]} unconfirmed" if c[UNCONFIRMED] else ""
     if bad == 0:
-        return "ok", f"All {n_vis} visible parts present"
+        return "ok", f"All {n} checked parts present{tail}"
     if c[MISSING] and c[SUSPECT]:
-        return "bad", f"{c[MISSING]} missing and {c[SUSPECT]} suspect, of {n_vis} visible parts"
+        return "bad", f"{c[MISSING]} missing and {c[SUSPECT]} suspect, of {n} checked parts{tail}"
     kind = "missing" if c[MISSING] else "suspect"
-    return "bad", f"{bad} of {n_vis} visible parts {kind}"
+    return "bad", f"{bad} of {n} checked parts {kind}{tail}"
 
 
 def brief(p) -> str:
@@ -72,7 +74,7 @@ def photo_block(insp: Inspector, res: ImageResult, real: np.ndarray, width: int,
         if evidence and p.status in (MISSING, SUSPECT):
             row["ev_cad"], row["ev_real"] = evidence_pair(insp.cad, real, t, shift)
         rows.append(row)
-    order = {MISSING: 0, SUSPECT: 1, PRESENT: 2}
+    order = {MISSING: 0, SUSPECT: 1, UNCONFIRMED: 2, PRESENT: 3}
     rows.sort(key=lambda r: (order[r["status"]], r["short"]))
     tone, headline = verdict(res)
     flagged = [r for r in rows if r["status"] in (MISSING, SUSPECT)]
@@ -82,6 +84,7 @@ def photo_block(insp: Inspector, res: ImageResult, real: np.ndarray, width: int,
         "label": res.label, "photo": res.photo, "img": jpeg_uri(real, view), "w": view.width, "h": view.height,
         "rows": rows, "flagged": flagged, "counts": res.counts(), "tone": tone, "headline": headline,
         "hidden": [short_name(p.name) for p in res.parts if p.status == NOT_VISIBLE],
+        "unconfirmed": [short_name(p.name) for p in res.parts if p.status == UNCONFIRMED],
         "seconds": res.seconds, "alignment": res.alignment,
     }
 

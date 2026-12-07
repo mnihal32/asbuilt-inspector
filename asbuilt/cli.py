@@ -17,10 +17,11 @@ import cv2
 from .dataset import discover_cases
 from .evaluate import linked_parts, load_key, score_image, stress_test
 from .measure import displacement_demo, pixels_per_mm
-from .pipeline import MISSING, NOT_VISIBLE, PRESENT, SUSPECT, Inspector
+from .pipeline import MISSING, NOT_VISIBLE, PRESENT, SUSPECT, UNCONFIRMED, Inspector
 from .report import cad_image, ncr_example, photo_block, render, short_name, write_json
 
-STATUS_BGR = {PRESENT: (94, 225, 155), MISSING: (82, 74, 255), SUSPECT: (30, 178, 255)}
+STATUS_BGR = {PRESENT: (94, 225, 155), MISSING: (82, 74, 255), SUSPECT: (30, 178, 255),
+              UNCONFIRMED: (215, 205, 195)}
 
 
 def annotate(insp: Inspector, res, real):
@@ -58,9 +59,9 @@ def cmd_inspect(a) -> int:
             all_results.append(res)
             c = res.counts()
             print(f"  {photo.name}: present {c[PRESENT]}, missing {c[MISSING]}, suspect {c[SUSPECT]}, "
-                  f"not visible {c[NOT_VISIBLE]}  ({res.seconds}s)")
+                  f"unconfirmed {c[UNCONFIRMED]}, not visible {c[NOT_VISIBLE]}  ({res.seconds}s)")
             for p in res.parts:
-                if p.status in (MISSING, SUSPECT):
+                if p.status in (MISSING, SUSPECT, UNCONFIRMED):
                     print(f"    {p.status.upper():8s} {p.name}  ({p.confidence:.0%}) {p.reason}")
             img = annotate(insp, res, real)
             scale = 2400 / img.shape[1]
@@ -78,9 +79,10 @@ FINDINGS = [
     "<b>The CAD render is false-coloured</b> (yellow bolts, pink plate), so colour cannot be compared. The first signal is shape only: edge direction along the outline.",
     "<b>Raw DINOv2 similarity is not comparable across parts</b>: an untouched edge-on nut scored lower than a tampered head. Against <i>identical parts in the same photo</i> the tampered heads stand out (about 0.7× their siblings; untouched parts stay above 0.85×).",
     "<b>The mask is near, not on, the photo</b>: about {off} px offset and {scale}% scale. A global fit plus a small per-part search absorbs it.",
+    "<b>A matching outline is not always the part's</b>: thin side fasteners seen edge-on lie along the box silhouette, so the box's edges match them even with the part erased. Every found outline is now re-checked with its part erased; if it survives, the part is <i>unconfirmed</i>, not present.",
 ]
 LIMITS = [
-    "Thin, edge-on parts lying along a strong structural edge can keep their outline after removal (see the stress test). A second view or depth would settle them.",
+    "Thin, edge-on parts lying along the box silhouette can't be confirmed from one view: their outline survives erasing them. They are reported unconfirmed, not present; a second view or depth would settle them.",
     "Confidence values are calibrated on {n} photos only. A production threshold needs a larger labelled set; the synthetic generator here can produce it.",
     "The appearance check needs at least three identical parts in view. Unique parts are judged on their outline alone; a reference photo of a good unit, or a photoreal render, would cover them.",
     "The TestImage3 scribble is judged \"does not match the CAD\", a judgement call. A human reviewer sees it flagged with evidence.",
@@ -88,6 +90,8 @@ LIMITS = [
 
 
 def cmd_report(a) -> int:
+    if "/USER/" in a.repo:
+        sys.exit("--repo still holds the USER placeholder: pass the real repository URL, or leave it out.")
     t_all = time.time()
     data = Path(a.data)
     key = load_key(Path(a.key))
@@ -138,7 +142,9 @@ def cmd_report(a) -> int:
     stress = {"n": len(stress_rows), "caught": sum(r["caught"] for r in stress_rows),
               "linked": sum(len(r["linked_flags"]) for r in stress_rows),
               "false_alarms": sum(len(r["false_alarms"]) for r in stress_rows),
-              "misses": [short_name(r["part"]) for r in stress_rows if not r["caught"]], "rows": stress_rows}
+              "unconfirmed": [short_name(r["part"]) for r in stress_rows if r["unconfirmed"]],
+              "misses": [short_name(r["part"]) for r in stress_rows if not r["caught"] and not r["unconfirmed"]],
+              "rows": stress_rows}
 
     tc1 = cases["TestCase1"]
     ppm = pixels_per_mm(tc1.visible)

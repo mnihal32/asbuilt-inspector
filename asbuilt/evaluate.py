@@ -5,7 +5,7 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .pipeline import MISSING, NOT_VISIBLE, PRESENT, SUSPECT, ImageResult
+from .pipeline import MISSING, NOT_VISIBLE, PRESENT, SUSPECT, UNCONFIRMED, ImageResult
 
 
 @dataclass
@@ -59,7 +59,7 @@ def linked_parts(insp, absent: set[str]) -> set[str]:
 def score_image(res: ImageResult, absent: set[str], linked: set[str] = frozenset()) -> Score:
     s = Score()
     for p in res.parts:
-        if p.status == NOT_VISIBLE:
+        if p.status in (NOT_VISIBLE, UNCONFIRMED):   # no claim either way: not scored, unless it was absent
             if p.name in absent:
                 s.fn += 1
                 s.rows.append((res.label, p.name, "absent", p.status, False))
@@ -104,6 +104,7 @@ def stress_test(insp, photo: Path, already_absent: set[str], max_area_frac: floa
         rows.append({
             "photo": base.label, "part": name, "status": r[name].status,
             "caught": r[name].status in (MISSING, SUSPECT),
+            "unconfirmed": r[name].status == UNCONFIRMED,          # abstained, did not claim present
             "edge_score": r[name].edge_score, "appearance": r[name].appearance,
             "linked_flags": linked,                                # e.g. the washer under an erased bolt head
             "false_alarms": [n for n in others if n not in linked],
