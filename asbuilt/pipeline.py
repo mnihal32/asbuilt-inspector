@@ -20,9 +20,11 @@ PRESENT, MISSING, SUSPECT, NOT_VISIBLE = "present", "missing", "suspect", "not_v
 
 @dataclass
 class Thresholds:
-    edge_score: float = 0.68     # mean aligned-edge response along the CAD outline
-    edge_coverage: float = 0.70  # share of outline with a clear matching edge
-    appearance: float = 0.40     # DINOv2 CAD-vs-photo patch similarity inside the part
+    edge_score: float = 0.68      # mean aligned-edge response along the CAD outline
+    edge_coverage: float = 0.70   # share of outline with a clear matching edge
+    appearance_rel: float = 0.80  # DINOv2 similarity relative to the part's identical siblings
+    edge_scale: float = 0.05      # margin that gives ~73% confidence
+    appearance_scale: float = 0.08
 
 
 @dataclass
@@ -39,7 +41,8 @@ class PartResult:
     shift: tuple[int, int] | None = None
     edge_score: float | None = None
     edge_coverage: float | None = None
-    appearance: float | None = None
+    appearance: float | None = None       # DINOv2 CAD-vs-photo similarity (raw)
+    appearance_rel: float | None = None   # raw / median of identical siblings in the same photo
 
 
 @dataclass
@@ -71,8 +74,29 @@ def part_type(name: str) -> str:
     return re.sub(r"[\s_\-.]*\d+$", "", name.strip()) or name
 
 
+def sibling_groups(visible: dict[str, Template]) -> dict[str, list[str]]:
+    """For each part, the other visible parts that should look the same: same part type,
+    and a similar size and shape in the CAD view (a nut seen edge-on is not a sibling of
+    one seen face-on)."""
+    def dims(t):
+        w, h = t.bbox[2] - t.bbox[0], t.bbox[3] - t.bbox[1]
+        return t.area, w / max(h, 1)
+
+    out = {}
+    for n, t in visible.items():
+        a, r = dims(t)
+        out[n] = [m for m, u in visible.items() if m != n and part_type(m) == part_type(n)
+                  and 0.6 < dims(u)[0] / a < 1.67 and 0.75 < dims(u)[1] / r < 1.33]
+    return out
+
+
 def _conf(margin: float, scale: float) -> float:
-    return float(np.clip(0.5 + abs(margin) / scale, 0.5, 0.99))
+    """Confidence from the distance to the decision threshold: 50% on the line, rising smoothly.
+
+    A logistic curve, so a part just past the threshold reads ~60-75% and only a
+    clear margin reads 95%+. `scale` is the margin that gives ~73%.
+    """
+    return float(np.clip(1.0 / (1.0 + np.exp(-abs(margin) / scale)), 0.5, 0.99))
 
 
 class Inspector:
@@ -92,6 +116,7 @@ class Inspector:
         self.visible = {n: t for n, t in self.templates.items()
                         if t is not None and t.visible and t.area >= self.params["min_area"]}
         self.object_mask = self.labels > 0
+        self.siblings = sibling_groups(self.visible)
         self.dino = None
         self._cad_cache: dict = {}
         if use_deep and deep.available():
@@ -117,6 +142,17 @@ class Inspector:
             appearance = deep.appearance_scores(self.dino, self.cad, real, items, self._cad_cache)
             signals.append("dinov2-appearance")
 
+        def edges_ok(e) -> bool:
+            return e.score >= self.th.edge_score and e.coverage >= self.th.edge_coverage
+
+        # Raw CAD-vs-photo similarity depends on the part's shape, size and lighting, so it is
+        # only compared between identical parts in the same photo: an odd one out is suspect.
+        relative = {}
+        for n, sibs in self.siblings.items():
+            ref = [appearance[s] for s in sibs if s in appearance and edges_ok(evid[s])]
+            if n in appearance and len(ref) >= 2:
+                relative[n] = (appearance[n] / max(float(np.median(ref)), 1e-6), len(ref))
+
         results = []
         for p in self.case.parts:
             t = self.templates.get(p.name)
@@ -132,27 +168,30 @@ class Inspector:
                 continue
             e = evid[p.name]
             a = appearance.get(p.name)
+            rel, n_ref = relative.get(p.name, (None, 0))
             base.update(centroid=(int(t.xs.mean()), int(t.ys.mean())), shift=(e.dx, e.dy),
                         edge_score=round(e.score, 3), edge_coverage=round(e.coverage, 3),
-                        appearance=None if a is None else round(a, 3))
+                        appearance=None if a is None else round(a, 3),
+                        appearance_rel=None if rel is None else round(rel, 3))
             m_score, m_cov = e.score - self.th.edge_score, e.coverage - self.th.edge_coverage
+            edge_conf = _conf(min(m_score, m_cov), self.th.edge_scale)
             if m_score < 0 or m_cov < 0:
-                conf = _conf(min(m_score, m_cov), 0.25)
-                results.append(PartResult(p.name, p.value, MISSING, conf,
+                results.append(PartResult(p.name, p.value, MISSING, edge_conf,
                                           f"No matching outline in the photo (edge match {e.score:.2f}, "
                                           f"coverage {e.coverage:.0%}).", **base))
                 continue
-            edge_conf = _conf(min(m_score, m_cov), 0.25)
-            if a is not None and a < self.th.appearance:
-                conf = _conf(a - self.th.appearance, 0.2)
-                results.append(PartResult(p.name, p.value, SUSPECT, conf,
-                                          f"Outline found, but the region does not look like the CAD part "
-                                          f"(appearance {a:.2f}). Replaced, covered or damaged? Needs review.", **base))
+            app_conf = None if rel is None else _conf(rel - self.th.appearance_rel, self.th.appearance_scale)
+            if rel is not None and rel < self.th.appearance_rel:
+                results.append(PartResult(p.name, p.value, SUSPECT, app_conf,
+                                          f"Outline found, but it looks unlike its {n_ref} identical parts "
+                                          f"(appearance {rel:.0%} of theirs). Covered, replaced or damaged? "
+                                          f"Needs review.", **base))
                 continue
-            conf = edge_conf if a is None else min(edge_conf, _conf(a - self.th.appearance, 0.2))
+            conf = edge_conf if app_conf is None else min(edge_conf, app_conf)
             results.append(PartResult(p.name, p.value, PRESENT, conf,
                                       f"Outline matches (edge match {e.score:.2f}, coverage {e.coverage:.0%})"
-                                      + ("" if a is None else f"; appearance {a:.2f}") + ".", **base))
+                                      + ("" if rel is None else f"; looks like its identical parts ({rel:.0%})")
+                                      + ".", **base))
 
         return ImageResult(self.case.name, photo.name, photo_label(photo), self.w, self.h,
                            {"scale": round(al.scale, 4), "tx": al.tx, "ty": al.ty},

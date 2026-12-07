@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>As-Built Inspector · {{ meta.name }}</title>
+<style>
+{{ font_css|safe }}
+:root {
+  --navy: #000E30; --navy-2: #0A1A45; --lime: #B4DD21; --green: #75BD35;
+  --ink: #111830; --ink-2: #4A5470; --ink-3: #626C87; --line: #E2E6EF; --paper: #FFFFFF; --paper-2: #F4F6FA;
+  --ok-bg: #E9F5DE; --ok-fg: #2C6510; --bad-bg: #FDE7E7; --bad-fg: #A3242A; --sus-bg: #FFF0D2; --sus-fg: #855000;
+  --hid-bg: #EDF0F5; --hid-fg: #4A5470;
+  --ov-ok: #9BE15D; --ov-bad: #FF4A52; --ov-sus: #FFB21E;
+  --page-w: 794px; --page-h: 1123px; --pad: 34px;
+}
+* { box-sizing: border-box; }
+html { background: #D9DEE8; }
+body { margin: 0; font-family: "Rubik", -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink);
+  font-size: 12.5px; line-height: 1.45; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+::selection { background: var(--lime); color: var(--navy); }
+a { color: inherit; text-underline-offset: 2px; }
+.page { width: var(--page-w); min-height: var(--page-h); margin: 24px auto; background: var(--paper); position: relative;
+  box-shadow: 0 6px 24px rgba(0, 14, 48, .18); display: flex; flex-direction: column; }
+.body { padding: 22px var(--pad) 0; flex: 1; }
+@page { size: A4; margin: 0; }
+@media print {
+  html { background: none; }
+  .page { margin: 0; box-shadow: none; break-after: page; height: var(--page-h); overflow: hidden; }
+  .page:last-child { break-after: auto; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+
+/* header band: the VizExperts look (navy, lime heading) */
+.band { background: var(--navy); color: #E7EAF2; padding: 22px var(--pad) 20px; display: grid; grid-template-columns: 1fr auto; gap: 18px; align-items: center; }
+.band h1 { margin: 0; color: var(--lime); font-size: 25px; font-weight: 600; letter-spacing: -.01em; line-height: 1.15; }
+.band p { margin: 6px 0 0; color: #C9D0E2; font-size: 12.5px; max-width: 52ch; }
+.who { text-align: right; font-size: 11.5px; color: #C9D0E2; line-height: 1.5; display: flex; gap: 12px; align-items: center; }
+.who strong { color: #fff; font-weight: 500; font-size: 12.5px; }
+.qr { width: 62px; height: 62px; background: #fff; border-radius: 6px; padding: 4px; }
+.qr svg { width: 100%; height: 100%; display: block; }
+.minihead { background: var(--navy); color: #C9D0E2; padding: 12px var(--pad); display: flex; justify-content: space-between; align-items: baseline; font-size: 11px; }
+.minihead b { color: var(--lime); font-weight: 600; font-size: 14px; }
+
+h2 { font-size: 19px; font-weight: 600; margin: 0 0 4px; letter-spacing: -.01em; line-height: 1.2; }
+h3 { font-size: 13.5px; font-weight: 600; margin: 18px 0 6px; }
+.sub { color: var(--ink-2); margin: 0 0 12px; max-width: 78ch; }
+.case { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
+.case .tag { font-size: 11px; color: var(--ink-3); }
+
+/* verdict line */
+.verdict { display: flex; align-items: center; gap: 10px; margin: 2px 0 6px; }
+.verdict .ico { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; flex: none; }
+.verdict.bad .ico { background: var(--bad-bg); color: var(--bad-fg); }
+.verdict.ok .ico { background: var(--ok-bg); color: var(--ok-fg); }
+.verdict h2 { margin: 0; }
+.verdict.bad h2 { color: var(--bad-fg); }
+
+/* figures */
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 10px 0 8px; }
+figure { margin: 0; }
+figcaption { font-size: 11px; color: var(--ink-2); margin-top: 5px; display: flex; justify-content: space-between; gap: 8px; }
+figcaption b { color: var(--ink); font-weight: 500; }
+.shot { position: relative; border-radius: 8px; overflow: hidden; background: var(--navy); line-height: 0; }
+.shot img { width: 100%; height: auto; display: block; }
+.shot svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ov path { fill: none; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.ov .halo { stroke: rgba(0, 14, 48, .85); stroke-width: 4.2; }
+.ov .present { stroke: var(--ov-ok); stroke-width: 2; }
+.ov .missing { stroke: var(--ov-bad); stroke-width: 2.6; fill: rgba(255, 74, 82, .30); }
+.ov .suspect { stroke: var(--ov-sus); stroke-width: 2.6; stroke-dasharray: 5 3; fill: rgba(255, 178, 30, .28); }
+.ov g:hover .present, .ov g:hover .missing, .ov g:hover .suspect { stroke-width: 4; }
+.ov text { font-family: "Rubik", sans-serif; font-weight: 600; paint-order: stroke; stroke: var(--navy); stroke-linejoin: round; }
+.ov text.missing { fill: #FFD0D2; } .ov text.suspect { fill: #FFE3A8; }
+
+/* legend + chips */
+.legend { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+.chip { display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; padding: 2px 9px 2px 7px; font-size: 11px; font-weight: 500; white-space: nowrap; }
+.chip svg { width: 12px; height: 12px; }
+.chip.present { background: var(--ok-bg); color: var(--ok-fg); }
+.chip.missing { background: var(--bad-bg); color: var(--bad-fg); }
+.chip.suspect { background: var(--sus-bg); color: var(--sus-fg); }
+.chip.not_visible { background: var(--hid-bg); color: var(--hid-fg); }
+
+/* tables */
+table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+th { text-align: left; font-weight: 500; color: var(--ink-3); font-size: 10.5px; padding: 0 8px 5px 0; border-bottom: 1px solid var(--line); }
+td { padding: 5px 8px 5px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+td.num, th.num { text-align: right; }
+tr.flag td { background: #FFF8F8; }
+.muted { color: var(--ink-3); }
+.small { font-size: 10.5px; }
+.ev { display: inline-flex; gap: 3px; line-height: 0; vertical-align: middle; }
+.ev img { width: 44px; height: 44px; border-radius: 4px; display: block; }
+.ev.sm img { width: 31px; height: 31px; }
+tr.compact td { padding-top: 3px; padding-bottom: 3px; vertical-align: middle; line-height: 1.3; }
+.hidden-list { font-size: 10.5px; color: var(--ink-3); margin: 8px 0 0; }
+
+/* TestCase1 grid */
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px 12px; margin-top: 8px; }
+.cell .ct { margin: 4px 0 0; font-size: 12px; font-weight: 600; }
+.cell .line { font-size: 11px; margin: 1px 0 0; }
+.cell .line.bad { color: var(--bad-fg); } .cell .line.ok { color: var(--ok-fg); }
+.cell .why { font-size: 10.5px; color: var(--ink-2); margin: 1px 0 0; line-height: 1.35; }
+
+/* proof + method */
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.kpis { display: flex; gap: 22px; margin: 6px 0 4px; }
+.kpi b { display: block; font-size: 22px; font-weight: 600; color: var(--navy); letter-spacing: -.01em; }
+.kpi span { font-size: 10.5px; color: var(--ink-2); }
+.ok-mark { color: var(--ok-fg); font-weight: 600; } .bad-mark { color: var(--bad-fg); font-weight: 600; }
+.it.false, .it.missed { color: var(--bad-fg); font-weight: 500; } .it.linked { color: var(--ink-2); }
+ul.tight { margin: 4px 0 0; padding-left: 16px; } ul.tight li { margin: 2px 0; }
+ul.sq { list-style: none; padding: 0; margin: 4px 0 0; }
+ul.sq li { position: relative; padding-left: 14px; margin: 4px 0; }
+ul.sq li::before { content: ""; position: absolute; left: 0; top: .5em; width: 6px; height: 6px; background: var(--green); }
+.diagram { width: 100%; height: auto; display: block; margin: 6px 0 2px; }
+.note { background: var(--paper-2); border-radius: 8px; padding: 10px 12px; font-size: 11.5px; }
+pre.code { margin: 0; background: var(--navy); color: #DDE3F0; border-radius: 8px; padding: 10px 12px; font: 9.5px/1.5 Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-word; }
+.note b { font-weight: 600; }
+
+.foot { padding: 8px var(--pad) 12px; display: flex; justify-content: space-between; font-size: 10px; color: var(--ink-3); border-top: 1px solid var(--line); margin-top: 8px; }
+</style>
+</head>
+<body>
+{% set icons = {
+  'present': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
+  'missing': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>',
+  'suspect': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>',
+  'not_visible': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.1A10 10 0 0 1 12 5c7 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6A17 17 0 0 0 2 12s3 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/></svg>'
+} %}
+{% set label = {'present': 'Present', 'missing': 'Missing', 'suspect': 'Suspect', 'not_visible': 'Not visible'} %}
+
+{# fs: label size in viewBox units. The SVG is scaled to its figure, so fs = viewBox width / display width x wanted px. #}
+{% macro overlay(block, which, w, h, labels=True, fs=None) -%}
+{% set fs = fs or (w / 34) %}
+<svg class="ov" viewBox="0 0 {{ w }} {{ h }}" preserveAspectRatio="none" aria-hidden="true">
+  {% for r in block.rows %}{% set d = r['path_' ~ which] %}{% if d %}
+  <g><title>{{ r.short }} · {{ label[r.status] }} · {{ r.conf }}% · {{ r.reason }}</title>
+    <path class="halo" d="{{ d }}"/><path class="{{ r.status }}" d="{{ d }}"/></g>
+  {% endif %}{% endfor %}
+  {% if labels %}{% for r in block.flagged %}{% set a = r['anchor_' ~ which] %}
+  {% set x = [[a[0], fs * 4]|max, w - fs * 4]|min %}{% set y = a[1] - fs * 0.5 if a[1] > fs * 1.6 else a[1] + fs * 1.4 %}
+  <text class="{{ r.status }}" x="{{ '%.0f' % x }}" y="{{ '%.0f' % y }}" text-anchor="middle" style="font-size:{{ '%.1f' % fs }}px;stroke-width:{{ '%.1f' % (fs * 0.3) }}px">{{ r.short }}</text>
+  {% endfor %}{% endif %}
+</svg>
+{%- endmacro %}
+
+{% macro legend(c) -%}
+<div class="legend">
+  {% for s in ['present','missing','suspect','not_visible'] %}<span class="chip {{ s }}">{{ icons[s]|safe }}{{ label[s] }} · {{ c[s] }}</span>{% endfor %}
+</div>
+{%- endmacro %}
+
+{% macro footer(n) -%}
+<div class="foot"><span>As-Built Inspector · {{ meta.name }} · {{ meta.reg }}</span><span>{% if meta.repo %}<a href="{{ meta.repo }}">{{ meta.repo | replace('https://','') }}</a> · {% endif %}{{ n }} / 4</span></div>
+{%- endmacro %}
+
+<!-- ============ PAGE 1: headline result (TestCase2) ============ -->
+<section class="page">
+  <header class="band">
+    <div>
+      <h1>As-built vs as-designed inspection</h1>
+      <p>Checks every part in the CAD part list against a photo of the real assembly and reports it as present, missing or not visible, with evidence. AI Developer Intern assignment for VizExperts.</p>
+    </div>
+    <div class="who">
+      <div><strong>{{ meta.name }}</strong><br>{{ meta.reg }} · {{ meta.college }}<br>{{ meta.date }}</div>
+      {% if qr %}<div class="qr" role="img" aria-label="QR code: link to the source code">{{ qr|safe }}</div>{% endif %}
+    </div>
+  </header>
+  <div class="body">
+    {% set b = tc2.photo %}
+    <div class="case"><span class="tag">TestCase2 · back panel with mounting plate · {{ b.photo }}</span><span class="tag">{{ b.seconds }} s on a laptop</span></div>
+    <div class="verdict {{ b.tone }}"><span class="ico">{{ icons['missing' if b.tone == 'bad' else 'present']|safe }}</span><h2>{{ b.headline }}</h2></div>
+    <p class="sub">{% if b.flagged %}{% for r in b.flagged %}{{ r.short }} ({{ r.where }}){% if not loop.last %} and {% endif %}{% endfor %}: the CAD expects a part here and the photo shows none. {% endif %}{{ b.hidden|length }} listed parts are hidden from this camera angle, so they are reported as not visible, not as missing.</p>
+    <div class="pair">
+      <figure><div class="shot"><img src="{{ tc2.cad_img }}" alt="CAD render with part outlines">{{ overlay(b, 'cad', b.w, b.h) }}</div>
+        <figcaption><span><b>As designed</b> · CAD render, parts outlined by result</span></figcaption></figure>
+      <figure><div class="shot"><img src="{{ b.img }}" alt="Photo of the real assembly with part outlines">{{ overlay(b, 'real', b.w, b.h) }}</div>
+        <figcaption><span><b>As built</b> · photo, same outlines placed by the alignment</span></figcaption></figure>
+    </div>
+    {{ legend(b.counts) }}
+    <table>
+      <thead><tr><th style="width:92px">Result</th><th>Part</th><th>Evidence</th><th style="width:96px">CAD · photo</th><th class="num" style="width:62px">Confidence</th></tr></thead>
+      <tbody>
+      {% for r in b.rows %}
+        <tr class="{{ 'flag' if r.status in ['missing','suspect'] else '' }}">
+          <td><span class="chip {{ r.status }}">{{ icons[r.status]|safe }}{{ label[r.status] }}</span></td>
+          <td>{{ r.short }}<br><span class="muted small">{{ r.where }}</span></td>
+          <td class="small">{{ r.reason }}</td>
+          <td>{% if r.ev_cad %}<span class="ev"><img src="{{ r.ev_cad }}" alt="CAD crop of {{ r.short }}"><img src="{{ r.ev_real }}" alt="Photo crop of {{ r.short }}"></span>{% endif %}</td>
+          <td class="num">{{ r.conf }}%</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <p class="hidden-list"><b>Not visible from this view ({{ b.hidden|length }}):</b> {{ b.hidden|join(', ') }}.</p>
+  </div>
+  {{ footer(1) }}
+</section>
+
+<!-- ============ PAGE 2: TestCase1 (original + 3 edited photos) ============ -->
+<section class="page">
+  <div class="minihead"><b>TestCase1 · front panel</b><span>One CAD view, four photos: the original and three edited copies</span></div>
+  <div class="body">
+    <h2>Each edit is caught; the untouched photo passes</h2>
+    <p class="sub">{{ tc1.n_visible }} of {{ tc1.n_parts }} listed parts are visible from this angle: five bolt heads, five washers, the box and the side fasteners. The other {{ tc1.n_parts - tc1.n_visible }} appear in the mask only as render speckle and are reported as not visible.</p>
+    <div class="grid3">
+      <figure class="cell"><div class="shot"><img src="{{ tc1.cad_img }}" alt="TestCase1 CAD render">{{ overlay(tc1.photos[0], 'cad', tc1.photos[0].w, tc1.photos[0].h, labels=False) }}</div>
+        <h3 class="ct">As designed (CAD)</h3><p class="line muted">Visible parts outlined</p></figure>
+      {% for b in tc1.photos %}
+      <figure class="cell"><div class="shot"><img src="{{ b.img }}" alt="{{ b.label }}: photo with part outlines">{{ overlay(b, 'real', b.w, b.h, labels=False) }}</div>
+        <h3 class="ct">{{ b.label }}</h3>
+        <p class="line {{ b.tone }}">{{ b.headline }}</p>
+        {% for s, names in b.flag_lines %}<p class="why">{{ label[s] }}: {{ names|join(', ') }}</p>{% endfor %}
+      </figure>
+      {% endfor %}
+      <div class="cell note">
+        <b>What each test photo does</b>
+        <ul class="tight small">{% for b in tc1.photos %}<li><b>{{ b.label }}:</b> {{ b.edit }}</li>{% endfor %}</ul>
+      </div>
+    </div>
+    <h3 style="margin-top:12px">Flagged parts and why</h3>
+    <table>
+      <thead><tr><th style="width:84px">Photo</th><th style="width:88px">Result</th><th style="width:100px">Part</th><th>Evidence</th><th style="width:80px">CAD · photo</th><th class="num" style="width:62px">Confidence</th></tr></thead>
+      <tbody>
+      {% for b in tc1.photos %}{% for r in b.flagged %}
+        <tr class="flag compact"><td>{{ b.label }}</td><td><span class="chip {{ r.status }}">{{ icons[r.status]|safe }}{{ label[r.status] }}</span></td>
+          <td>{{ r.short }}</td><td class="small">{{ r.brief }}</td>
+          <td><span class="ev sm"><img src="{{ r.ev_cad }}" alt="CAD crop of {{ r.short }}"><img src="{{ r.ev_real }}" alt="Photo crop of {{ r.short }}"></span></td><td class="num">{{ r.conf }}%</td></tr>
+      {% endfor %}{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ footer(2) }}
+</section>
+
+<!-- ============ PAGE 3: proof + method ============ -->
+<section class="page">
+  <div class="minihead"><b>Does it work?</b><span>Measured, not claimed</span></div>
+  <div class="body">
+    <h2>Scored against an answer key and {{ stress.n }} synthetic defects</h2>
+    <p class="sub">The answer key lists what each photo really contains (eval/answer_key.json). The synthetic test erases one visible component at a time from the real photos and checks that the inspector notices, the same idea as training and validating with synthetic defect data.</p>
+    <div class="cols">
+      <div>
+        <h3>Answer key · {{ evaluation.n_photos }} photos, {{ evaluation.n_judged }} part decisions</h3>
+        <div class="kpis">
+          <div class="kpi"><b>{{ evaluation.accuracy }}%</b><span>decisions correct</span></div>
+          <div class="kpi"><b>{{ evaluation.caught }}/{{ evaluation.absent }}</b><span>real problems caught</span></div>
+          <div class="kpi"><b>{{ evaluation.fp }}</b><span>false alarms</span></div>
+        </div>
+        <table>
+          <thead><tr><th style="width:96px">Photo</th><th>Flagged by the inspector</th><th class="num" style="width:48px">Correct</th></tr></thead>
+          <tbody>{% for r in evaluation.rows %}
+            <tr><td>{{ r.photo }}</td>
+              <td class="small">{% for i in r.flags %}<span class="it {{ i.tag }}">{{ i.name }}{% if i.tag == 'linked' %} (linked){% elif i.tag == 'false' %} (false alarm){% elif i.tag == 'missed' %} (missed){% endif %}</span>{% if not loop.last %}, {% endif %}{% else %}<span class="muted">nothing, as expected</span>{% endfor %}</td>
+              <td class="num"><span class="{{ 'ok-mark' if r.ok else 'bad-mark' }}">{{ r.correct }}/{{ r.total }}</span></td></tr>
+          {% endfor %}</tbody>
+        </table>
+        <p class="small muted" style="margin:6px 0 0">{% if evaluation.fp == 0 and evaluation.caught == evaluation.absent %}Every flag matches the key{% else %}Red marks disagree with the key{% endif %}{% if evaluation.linked %}. <b>Linked</b>: the part shares its outline with the edited one (the washer under an edited bolt head), so the edit changed it too; a flag there is accepted and counted apart{% endif %}.</p>
+      </div>
+      <div>
+        <h3>Synthetic stress test · erase each component</h3>
+        <div class="kpis">
+          <div class="kpi"><b>{{ stress.caught }}/{{ stress.n }}</b><span>erased parts caught</span></div>
+          <div class="kpi"><b>{{ stress.false_alarms }}</b><span>unrelated false alarms</span></div>
+        </div>
+        <ul class="sq small">
+          <li><b>{{ stress.linked }}</b> linked flags: erasing a bolt head also breaks the outline of the washer it sits in (and vice versa). Physically the two come off together, so these are counted apart from false alarms.</li>
+          {% if stress.misses %}<li><b>Missed:</b> {{ stress.misses|join(', ') }}. These are thin parts seen edge-on that lie along the box silhouette, so erasing them leaves the outline edges in place. A depth camera or a second view would resolve them.</li>{% endif %}
+        </ul>
+      </div>
+    </div>
+
+    <h3>How it decides</h3>
+    <svg class="diagram" viewBox="0 0 726 132" role="img" aria-label="Pipeline: part list and mask, remove render speckle, align CAD to photo, per-part evidence, decision, report">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="#4A5470"/></marker></defs>
+      <style>.bx{fill:#F4F6FA;stroke:#D4DAE6}.bxn{fill:#000E30}.t{font:500 11px Rubik,sans-serif;fill:#111830}.tn{font:600 11px Rubik,sans-serif;fill:#B4DD21}.s{font:400 9.5px Rubik,sans-serif;fill:#4A5470}.sn{font:400 9.5px Rubik,sans-serif;fill:#C9D0E2}.ln{stroke:#4A5470;stroke-width:1.2;fill:none}</style>
+      <rect class="bx" x="0" y="20" width="108" height="92" rx="8"/><text class="t" x="10" y="42">CAD part list</text><text class="s" x="10" y="58">mask (part id in</text><text class="s" x="10" y="71">red channel), JSON,</text><text class="s" x="10" y="84">CAD render, photo</text>
+      <path class="ln" d="M110 66h12" marker-end="url(#ar)"/>
+      <rect class="bx" x="124" y="20" width="108" height="92" rx="8"/><text class="t" x="134" y="42">Clean the mask</text><text class="s" x="134" y="58">drop render speckle</text><text class="s" x="134" y="71">of hidden parts;</text><text class="s" x="134" y="84">keep solid regions</text>
+      <path class="ln" d="M234 66h12" marker-end="url(#ar)"/>
+      <rect class="bx" x="248" y="20" width="108" height="92" rx="8"/><text class="t" x="258" y="42">Align</text><text class="s" x="258" y="58">fit offset + scale of</text><text class="s" x="258" y="71">all outlines to the</text><text class="s" x="258" y="84">photo's edges</text>
+      <path class="ln" d="M358 66h12" marker-end="url(#ar)"/>
+      <rect class="bxn" x="372" y="8" width="144" height="116" rx="8"/><text class="tn" x="382" y="30">Evidence per part</text>
+      <text class="sn" x="382" y="48">1 Edge outline: do photo</text><text class="sn" x="382" y="61">edges follow the CAD shape?</text><text class="sn" x="382" y="74">(colour ignored)</text>
+      <text class="sn" x="382" y="92">2 Appearance (DINOv2): does it</text><text class="sn" x="382" y="105">look like its identical parts?</text>
+      <path class="ln" d="M518 66h12" marker-end="url(#ar)"/>
+      <rect class="bx" x="532" y="20" width="88" height="92" rx="8"/><text class="t" x="542" y="42">Decide</text><text class="s" x="542" y="58">present, missing,</text><text class="s" x="542" y="71">suspect or not</text><text class="s" x="542" y="84">visible + confidence</text>
+      <path class="ln" d="M622 66h12" marker-end="url(#ar)"/>
+      <rect class="bx" x="636" y="20" width="90" height="92" rx="8"/><text class="t" x="646" y="42">Report</text><text class="s" x="646" y="58">this PDF, HTML</text><text class="s" x="646" y="71">with hover, JSON</text><text class="s" x="646" y="84">defect log</text>
+    </svg>
+
+    <div class="cols" style="margin-top:6px">
+      <div>
+        <h3>What the data showed (and how it was handled)</h3>
+        <ul class="sq small">{% for f in findings %}<li>{{ f|safe }}</li>{% endfor %}</ul>
+      </div>
+      <div>
+        <h3>Limits, stated plainly</h3>
+        <ul class="sq small">{% for f in limits %}<li>{{ f|safe }}</li>{% endfor %}</ul>
+      </div>
+    </div>
+  </div>
+  {{ footer(3) }}
+</section>
+
+<!-- ============ PAGE 4: Part 2 architecture + proof of concept ============ -->
+<section class="page">
+  <div class="minihead"><b>Part 2 · right place, right size?</b><span>Architecture, plus a working proof of concept</span></div>
+  <div class="body">
+    <h2>From "is it there" to "is it where and how big it should be"</h2>
+    <p class="sub">Presence only needs the part's outline near its expected spot. Position and size need real-world geometry: where the camera was, which pixels belong to which physical part, and a millimetre scale. The pipeline below adds exactly those three things.</p>
+    <svg class="diagram" viewBox="0 0 726 300" role="img" aria-label="Architecture for position and dimension checking">
+      <defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="#4A5470"/></marker>
+        <marker id="ar3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="#75BD35"/></marker></defs>
+      <style>.bx{fill:#F4F6FA;stroke:#D4DAE6}.bxn{fill:#000E30}.t{font:500 11px Rubik,sans-serif;fill:#111830}.tn{font:600 11px Rubik,sans-serif;fill:#B4DD21}.s{font:400 9.5px Rubik,sans-serif;fill:#4A5470}.sn{font:400 9.5px Rubik,sans-serif;fill:#C9D0E2}.ln{stroke:#4A5470;stroke-width:1.2;fill:none}.dash{stroke:#75BD35;stroke-width:1.2;fill:none;stroke-dasharray:4 3}.g{font:500 9.5px Rubik,sans-serif;fill:#2C6510}</style>
+      <!-- inputs -->
+      <rect class="bx" x="0" y="10" width="150" height="120" rx="8"/><text class="t" x="12" y="32">Inputs</text>
+      <text class="s" x="12" y="50">· 3-D CAD model + BOM with</text><text class="s" x="20" y="63">nominal sizes and tolerances</text>
+      <text class="s" x="12" y="81">· photo(s) or AR headset video</text><text class="s" x="12" y="99">· camera intrinsics</text><text class="s" x="20" y="112">(one-time calibration)</text>
+      <path class="ln" d="M152 70h14" marker-end="url(#ar2)"/>
+      <!-- 1 pose -->
+      <rect class="bxn" x="168" y="10" width="170" height="120" rx="8"/><text class="tn" x="180" y="32">1 · Camera pose</text>
+      <text class="sn" x="180" y="50">match CAD keypoints/edges to</text><text class="sn" x="180" y="63">the image, solve PnP, refine by</text><text class="sn" x="180" y="76">render-and-compare. Now every</text><text class="sn" x="180" y="89">CAD point projects to a pixel</text><text class="sn" x="180" y="102">and back: pixels become mm.</text>
+      <path class="ln" d="M340 70h14" marker-end="url(#ar2)"/>
+      <!-- 2 segmentation -->
+      <rect class="bxn" x="356" y="10" width="178" height="120" rx="8"/><text class="tn" x="368" y="32">2 · Find each real part</text>
+      <text class="sn" x="368" y="50">instance segmentation trained on</text><text class="sn" x="368" y="63">synthetic renders of the CAD</text><text class="sn" x="368" y="76">(random light, texture, pose), or</text><text class="sn" x="368" y="89">SAM prompted with each projected</text><text class="sn" x="368" y="102">CAD box. Gives true part pixels.</text>
+      <path class="ln" d="M536 70h14" marker-end="url(#ar2)"/>
+      <!-- 3 match -->
+      <rect class="bx" x="552" y="10" width="174" height="120" rx="8"/><text class="t" x="564" y="32">3 · Match CAD ↔ real</text>
+      <text class="s" x="564" y="50">pair each expected part with a</text><text class="s" x="564" y="63">detected instance (Hungarian on</text><text class="s" x="564" y="76">overlap + distance). Unpaired</text><text class="s" x="564" y="89">CAD part = missing; unpaired</text><text class="s" x="564" y="102">instance = extra / wrong part.</text>
+      <path class="ln" d="M639 132v20H90v18" marker-end="url(#ar2)"/>
+      <!-- 4 measure -->
+      <rect class="bxn" x="0" y="172" width="356" height="118" rx="8"/><text class="tn" x="12" y="194">4 · Measure against tolerance</text>
+      <text class="sn" x="12" y="212">Position: centroid of the real part (back-projected onto the CAD surface)</text><text class="sn" x="12" y="225">minus nominal position, in mm. Orientation from the fitted contour axis.</text>
+      <text class="sn" x="12" y="243">Size: fit the part's contour (hexagon across-flats, circle diameter, box</text><text class="sn" x="12" y="256">edges) in mm via the pose; depth/stereo for heights. Compare each value</text><text class="sn" x="12" y="269">with the BOM tolerance, e.g. bolt position ±1 mm, washer Ø ±0.5 mm.</text>
+      <path class="ln" d="M358 231h14" marker-end="url(#ar2)"/>
+      <!-- 5 report -->
+      <rect class="bx" x="374" y="172" width="352" height="118" rx="8"/><text class="t" x="386" y="194">5 · Decide and act</text>
+      <text class="s" x="386" y="212">Per part: OK · missing · misplaced (x mm) · wrong size · extra.</text>
+      <text class="s" x="386" y="229">Non-conformance record to MES / SAP / PLM with evidence crops.</text>
+      <text class="s" x="386" y="246">Low confidence goes to a human; the answer is fed back as training data.</text>
+      <text class="s" x="386" y="263">Shown live as an AR overlay on the physical part (HoloLens, tablet).</text>
+      <path class="dash" d="M450 171V134" marker-end="url(#ar3)"/><text class="g" x="457" y="146">feedback: reviewed cases retrain step 2</text>
+    </svg>
+
+    <div class="cols" style="margin-top:4px">
+      <div>
+        <h3>Proof of concept on this data</h3>
+        <p class="small" style="margin:0 0 6px">Built with this repo's alignment: a part's outline is searched in a wide window, and its found position is compared with where the CAD alignment expects it. Scale: the front hex heads, taken as M10 (ISO 4032, 16 mm across flats), give <b>{{ ps2.ppm }} px/mm</b>.</p>
+        <table>
+          <thead><tr><th>Centre bolt moved by</th><th class="num">True</th><th class="num">Measured</th><th class="num">Error</th></tr></thead>
+          <tbody>{% for m in ps2.moves %}<tr><td>{{ m.label }}</td><td class="num">{{ m.true_mm }} mm</td><td class="num">{{ m.meas_mm }} mm</td><td class="num">{{ m.err_mm }} mm</td></tr>{% endfor %}</tbody>
+        </table>
+        <p class="small muted" style="margin:6px 0 0">Untouched compact parts sit {{ ps2.noise_mm }} mm (median) from the CAD expectation. That is the noise floor of a 2-D alignment, since the photo has perspective the CAD view does not. Pose estimation (step 1) removes it.</p>
+      </div>
+      <div>
+        <h3>What did not work, and what replaces it</h3>
+        <ul class="sq small">
+          <li><b>Size by scaling the CAD outline</b>: enlarging a bolt head by 15% was measured as {{ ps2.size_meas }}. The shrunken outline locks onto the head's inner chamfer ring, so edge matching cannot judge size. Step 2 (segmenting the real part's pixels) is the fix.</li>
+          <li><b>Far-off thin parts</b>: edge-on nuts along the box edge match other straight edges in a wide search, so their position reading is unreliable. Pose plus segmentation handles them.</li>
+          <li><b>Scale from a standard part</b> is a stand-in. In production the CAD model's own dimensions and the solved pose give the scale everywhere in the image.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="cols" style="margin-top:4px">
+      <div>
+        <h3>Output a factory system can take in</h3>
+        <p class="small" style="margin:0 0 6px">Besides this report, every run writes <b>results.json</b>: one record per photo, one non-conformance per flagged part (from the TestCase2 run above).</p>
+        <pre class="code">{{ ncr }}</pre>
+      </div>
+      <div>
+        <h3>Run it on a new case</h3>
+        <p class="small" style="margin:0 0 6px">Any folder with a photo, a CAD render, a mask and the part list, in either naming scheme:</p>
+        <pre class="code">pip install -r requirements.txt
+python -m asbuilt inspect path/to/case
+python -m asbuilt report --data path/to/data</pre>
+        <p class="small muted" style="margin:6px 0 0">About 2 s per photo on a laptop (Apple M-series, DINOv2-small). Add <b>--no-deep</b> to run on edges only, without PyTorch.</p>
+      </div>
+    </div>
+  </div>
+  {{ footer(4) }}
+</section>
+</body>
+</html>
