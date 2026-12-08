@@ -195,7 +195,7 @@ pre.code { margin: 0; background: var(--navy); color: #DDE3F0; border-radius: 8p
           <td>{{ r.short }}<br><span class="muted small">{{ r.where }}</span></td>
           <td class="small">{{ r.reason }}</td>
           <td>{% if r.ev_cad %}<span class="ev"><img src="{{ r.ev_cad }}" alt="CAD crop of {{ r.short }}"><img src="{{ r.ev_real }}" alt="Photo crop of {{ r.short }}"></span>{% endif %}</td>
-          <td class="num">{{ r.cert or '' }}{% if r.dist is not none %}<br><span class="muted small">{{ r.dist }}σ</span>{% endif %}</td>
+          <td class="num">{{ r.cert or ('–' if r.status == 'review' else '') }}{% if r.dist is not none %}<br><span class="muted small">{{ r.dist }}σ</span>{% endif %}</td>
         </tr>
       {% endfor %}
       </tbody>
@@ -238,7 +238,7 @@ pre.code { margin: 0; background: var(--navy); color: #DDE3F0; border-radius: 8p
       {% endfor %}
       </tbody>
     </table>
-    <p class="small muted" style="margin:6px 0 0">Certainty is how far the deciding scores sit from flipping the call, in measured noise σ: under 1σ goes to review, 1–2σ is borderline, 2σ or more is clear.</p>
+    <p class="small muted" style="margin:6px 0 0">Certainty is how far the deciding scores sit from flipping the call, in measured noise σ: under 1σ goes to review, 1–2σ is borderline, 2σ or more is clear. Edge-on parts carry no word: the erase check, not a score near its line, sent them to review.</p>
   </div>
   {{ footer(2) }}
 </section>

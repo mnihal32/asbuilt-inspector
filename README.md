@@ -4,7 +4,7 @@
 assembly, the CAD render, the part mask and the part list. For every part in the list, it says
 whether the part is there, with the evidence, and outlines the result on both the photo and the CAD image.
 
-![python](https://img.shields.io/badge/python-3.11%2B-3776AB) ![tests](https://img.shields.io/badge/tests-103%20passing-2E7D32) ![gpu](https://img.shields.io/badge/GPU-not%20needed-555)
+![python](https://img.shields.io/badge/python-3.11%2B-3776AB) ![tests](https://img.shields.io/badge/tests-110%20passing-2E7D32) ![gpu](https://img.shields.io/badge/GPU-not%20needed-555)
 
 Built for the VizExperts AI Developer Intern assignment:
 **PS1** (working code that marks each part present or absent) and **PS2** (an architecture for
@@ -87,7 +87,7 @@ python -m asbuilt report --data ../data         # the full report: HTML + PDF + 
 | `--key PATH` | Answer key to score against (default `ground_truth/gt.json`; skipped if absent) |
 | `--skip-stress` | Skips the stress test (saves about 2 minutes) |
 | `--no-pdf` | Writes the HTML report only |
-| `--deep` | Adds the optional DINOv2 appearance check (`pip install -r requirements-deep.txt`) |
+| `--deep` | Adds the optional DINOv2 appearance check (`pip install -r requirements-deep.txt`). A part that only appearance confirms goes to review, because appearance has no measured noise band. |
 
 **Input formats.** Both naming schemes are read: `BG_00 / FG_00 / Mask_00` and
 `<id>_Real / <id>_CAD / <id>_Mask / <id>_PartNamesToPixelMap.json`. Before inspecting, each case is
@@ -175,7 +175,7 @@ tests/                                  pytest suite
 pytest -q
 ```
 
-103 tests. The ones that need the assignment photos skip when `../data` is absent.
+110 tests. The ones that need the assignment photos skip when `../data` is absent.
 
 ## Limits
 

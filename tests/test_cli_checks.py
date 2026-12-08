@@ -49,3 +49,23 @@ def test_pdf_print_failure_is_reported_not_raised(tmp_path, monkeypatch, capsys)
     html.write_text("<p>x</p>")
     assert report.try_print_pdf(html, tmp_path / "report.pdf") is None
     assert "report.html" in capsys.readouterr().out
+
+
+def test_failed_print_removes_an_old_pdf_so_it_cannot_be_submitted_by_mistake(tmp_path, monkeypatch):
+    def boom(html, pdf):
+        raise RuntimeError("no chrome")
+    monkeypatch.setattr(report, "print_pdf", boom)
+    html, pdf = tmp_path / "report.html", tmp_path / "report.pdf"
+    html.write_text("<p>x</p>")
+    pdf.write_bytes(b"%PDF old build")
+    assert report.try_print_pdf(html, pdf) is None
+    assert not pdf.exists()
+
+
+def test_an_unreadable_image_skips_that_case_instead_of_crashing(tmp_path, capsys):
+    good, broken = _case(tmp_path / "good", 1), _case(tmp_path / "broken", 1)
+    broken.real_paths[0].write_bytes(b"not an image")
+    kept, checks = screen_cases([good, broken])
+    assert kept == [good]
+    assert [i["code"] for i in checks[broken.name]] == ["unreadable_input"]
+    assert "skipped" in capsys.readouterr().out

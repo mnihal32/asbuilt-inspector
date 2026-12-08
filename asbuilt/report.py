@@ -64,7 +64,7 @@ def brief(p) -> str:
             return "Outline still matches with the part erased: its edges belong to what it lies along"
         if p.status == SUSPECT:
             return f"Outline found, but looks {p.appearance_rel:.0%} like its identical parts"
-        if p.outcome_rule and "disagree" in p.outcome_rule:
+        if p.outcome_rule and ("disagree" in p.outcome_rule or "appearance alone" in p.outcome_rule):
             return p.outcome_rule[0].upper() + p.outcome_rule[1:]
         return f"Edge check said {p.status}, but only {p.distance_sigma} sigma from the line: within measured noise"
     return p.reason
@@ -79,6 +79,35 @@ def photo_box(p) -> list[int] | None:
     return [int(x0 + dx), int(y0 + dy), int(x1 + dx), int(y1 + dy)]
 
 
+def shown_certainty(p) -> tuple[str | None, float | None]:
+    """(word, sigma) to print next to a part. A Needs Review that comes from the erase check or the
+    appearance check is not a distance-to-flip call, so its word would mislead ("clear" on a review row):
+    none is shown. Review calls that come from noise keep their word ("review", 0.3 sigma)."""
+    if p.outcome == C.NEEDS_REVIEW and p.status in (UNCONFIRMED, SUSPECT):
+        return None, None
+    return p.certainty, p.distance_sigma
+
+
+def cause(p) -> str:
+    """Why a part is flagged, without photo-specific numbers: the key that groups rows across photos."""
+    if p.outcome == C.MISSING:
+        return "missing"
+    if p.status in (UNCONFIRMED, SUSPECT):
+        return p.status
+    rule = p.outcome_rule or ""
+    return "disagree" if "disagree" in rule else "appearance" if "appearance alone" in rule else "noise"
+
+
+CAUSE_TEXT = {
+    "missing": "No matching outline where the CAD expects the part",
+    "unconfirmed": "Outline still matches with the part erased: its edges belong to what it lies along",
+    "suspect": "Outline found, but it looks unlike its identical parts",
+    "disagree": "The two inspectors disagree (edge pipeline Present, classical check Missing)",
+    "appearance": "Present on appearance alone, which has no measured noise band",
+    "noise": "Within measured noise of the decision line",
+}
+
+
 def photo_block(insp: Inspector, res: ImageResult, real: np.ndarray, width: int, evidence: bool = True) -> dict:
     view = object_view(insp.labels, width)
     rows = []
@@ -88,9 +117,10 @@ def photo_block(insp: Inspector, res: ImageResult, real: np.ndarray, width: int,
         t = insp.templates[p.name]
         shift = tuple(p.shift or (0, 0))
         flagged = p.outcome in (C.MISSING, C.NEEDS_REVIEW)
+        cert, dist = shown_certainty(p)
         row = {
             "name": p.name, "short": short_name(p.name), "status": DISPLAY[p.outcome], "outcome": p.outcome,
-            "cert": p.certainty, "dist": p.distance_sigma, "brief": brief(p),
+            "cert": cert, "dist": dist, "brief": brief(p), "cause": cause(p),
             "reason": brief(p) if flagged else p.reason, "rule": p.outcome_rule,
             "edge": p.edge_score, "cov": p.edge_coverage, "app": p.appearance,
             "where": where(t, view),
@@ -123,11 +153,13 @@ def group_flagged(blocks: list[dict]) -> list[dict]:
     groups: dict[tuple, dict] = {}
     for b in blocks:
         for r in b["flagged"]:
-            key = (r["short"], r["status"], r["brief"])
+            key = (r["short"], r["status"], r.get("cause", r["brief"]))
             g = groups.setdefault(key, {k: r.get(k) for k in ("short", "status", "brief", "ev_cad", "ev_real")}
                                   | {"photos": []})
             g["photos"].append({"label": b["label"], "cert": r["cert"], "dist": r["dist"]})
-    for g in groups.values():
+    for (_, _, c), g in groups.items():
+        if len(g["photos"]) > 1:
+            g["brief"] = CAUSE_TEXT.get(c, g["brief"])     # no single photo's numbers on a shared row
         g["summary"] = _photo_summary(g["photos"])
     order = {"missing": 0, "review": 1}
     return sorted(groups.values(), key=lambda g: order.get(g["status"], 2))
@@ -140,6 +172,8 @@ def _sigma(d) -> str:
 def _photo_summary(photos: list[dict]) -> str:
     """'TestImage3: review (0.3σ)', or 'borderline in 4 photos (1.16–1.9σ)' when every photo agrees."""
     words = {p["cert"] for p in photos}
+    if words == {None}:                                  # review calls that carry no certainty word
+        return photos[0]["label"] if len(photos) == 1 else f"in {len(photos)} photos"
     if len(photos) > 1 and len(words) == 1:
         ds = [p["dist"] for p in photos if p["dist"] is not None]
         span = "" if not ds else f" ({ds[0]}σ)" if min(ds) == max(ds) else f" ({min(ds)}–{max(ds)}σ)"
@@ -192,6 +226,7 @@ def render(context: dict, out_dir: Path, pdf: bool = True) -> dict[str, Path]:
 
 def try_print_pdf(html: Path, pdf: Path) -> Path | None:
     """Print the PDF, or say why not and how to print it by hand; the HTML report is kept either way."""
+    pdf.unlink(missing_ok=True)            # a failed print must not leave an older build's PDF behind
     try:
         print_pdf(html, pdf)
         return pdf
@@ -212,7 +247,8 @@ def print_pdf(html: Path, pdf: Path) -> None:
 
 
 def nonconformances(r: ImageResult) -> list[dict]:
-    return [{"part": p.name, "outcome": p.outcome, "certainty": p.certainty, "distance_sigma": p.distance_sigma,
+    return [{"part": p.name, "outcome": p.outcome, "edge_status": p.status,
+             "certainty": shown_certainty(p)[0], "distance_sigma": shown_certainty(p)[1],
              "rule": p.outcome_rule, "evidence": p.reason,
              "bbox_cad_xyxy": [int(v) for v in p.bbox] if p.bbox else None, "bbox_photo_xyxy": photo_box(p)}
             for p in r.parts if p.outcome in (C.MISSING, C.NEEDS_REVIEW)]

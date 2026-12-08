@@ -15,12 +15,19 @@ PRESENT, MISSING, NEEDS_REVIEW, NOT_INSPECTABLE = "Present", "Missing", "Needs R
 OUTCOMES = (PRESENT, MISSING, NEEDS_REVIEW, NOT_INSPECTABLE)
 
 
-def outcome_of(status: str, certainty: str | None) -> tuple[str, str]:
-    """(outcome, rule) from the edge pipeline's status and its certainty word."""
+def outcome_of(status: str, certainty: str | None, appearance_only: bool = False) -> tuple[str, str]:
+    """(outcome, rule) from the edge pipeline's status and its certainty word.
+
+    appearance_only: a Present call whose outline also matches with the part erased, so only the
+    optional DINOv2 appearance check (--deep) vouches for it. Appearance has no measured noise band,
+    so such a call goes to review rather than being reported with a certainty it does not have."""
     if status == "not_visible":
         return NOT_INSPECTABLE, "not in this camera view"
     if status in ("unconfirmed", "suspect"):
         return NEEDS_REVIEW, f"edge pipeline: {status}"
+    if appearance_only and status == "present":
+        return NEEDS_REVIEW, ("edge pipeline said present on appearance alone (--deep); appearance has "
+                              "no measured noise band, so a person should confirm it")
     if certainty == "review":
         return NEEDS_REVIEW, f"edge pipeline said {status}, but within one measured sigma of flipping"
     return (PRESENT if status == "present" else MISSING), f"edge pipeline ({certainty})"

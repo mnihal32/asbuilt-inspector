@@ -22,7 +22,7 @@ from .measure import displacement_demo, pick_demo_part, pixels_per_mm
 from .pipeline import Inspector
 from .report import (brief, cad_image, group_flagged, layout_cases, ncr_example, photo_block, render,
                      short_name, write_json)
-from .validation import validate_case
+from .validation import Issue, validate_case
 
 OUTCOME_BGR = {C.PRESENT: (94, 225, 155), C.MISSING: (82, 74, 255), C.NEEDS_REVIEW: (30, 178, 255)}
 
@@ -53,7 +53,10 @@ def screen_cases(cases) -> tuple[list, dict[str, list[dict]]]:
     error is skipped. Returns (cases to inspect, {case name: issues}) so the issues go into results.json."""
     kept, checks = [], {}
     for case in cases:
-        issues = validate_case(case)
+        try:
+            issues = validate_case(case)
+        except (ValueError, OSError) as e:      # a file that cannot be decoded: skip this case, keep going
+            issues = [Issue("error", "unreadable_input", str(e))]
         checks[case.name] = [{"level": i.level, "code": i.code, "message": i.message} for i in issues]
         for i in issues:
             print(f"  {case.name}: {i.level} {i.code}: {i.message}")
@@ -241,7 +244,8 @@ def main(argv=None) -> int:
     i = sub.add_parser("inspect", help="inspect every case in a folder")
     i.add_argument("folder")
     i.add_argument("--out", default="outputs")
-    i.add_argument("--deep", action="store_true", help="also run the DINOv2 appearance check (off by default; needs PyTorch)")
+    i.add_argument("--deep", action="store_true", help="also run the DINOv2 appearance check (off by default; needs PyTorch). "
+                   "A part confirmed by appearance alone goes to review: appearance has no measured noise band")
     r = sub.add_parser("report", help="build the submission report (HTML + PDF + JSON)")
     r.add_argument("--data", default="../data")
     r.add_argument("--key", default="ground_truth/gt.json", help="provisional answer key; scoring is skipped if absent")
@@ -250,7 +254,7 @@ def main(argv=None) -> int:
     r.add_argument("--reg", default="")
     r.add_argument("--college", default="VIT Vellore")
     r.add_argument("--repo", default="")
-    r.add_argument("--deep", action="store_true", help="also run the DINOv2 appearance check (off by default)")
+    r.add_argument("--deep", action="store_true", help="also run the DINOv2 appearance check (off by default; see inspect --help)")
     r.add_argument("--no-pdf", action="store_true")
     r.add_argument("--skip-stress", action="store_true")
     a = ap.parse_args(argv)

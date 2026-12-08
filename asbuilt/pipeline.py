@@ -234,7 +234,10 @@ class Inspector:
             second = second_opinion(real, self.labels, self.case.parts)
             signals.append("classical-second-opinion")
         for r in results:
-            primary, why = outcome_of(r.status, r.certainty)
+            appearance_only = (r.status == PRESENT and r.erased_score is not None
+                               and r.erased_score >= self.th.erased_score
+                               and r.erased_coverage >= self.th.erased_coverage)
+            primary, why = outcome_of(r.status, r.certainty, appearance_only)
             d = second.get(r.name)
             r.second_outcome, r.second_reason = (None, None) if d is None else (d.outcome, d.reason)
             r.outcome, rule = reconcile(primary, r.second_outcome)

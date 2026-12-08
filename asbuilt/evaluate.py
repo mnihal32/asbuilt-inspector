@@ -26,10 +26,8 @@ def stress_test(insp, photo: Path, already_absent: set[str], max_area_frac: floa
         edited = erase_part(img, t, shifts.get(name, (0, 0)))
         res = insp.inspect(photo, edited)
         r = {p.name: p for p in res.parts}
-        before = {p.name: p.outcome for p in base.parts}
-        # another part counts as flagged only if erasing this one changed it to Missing / Needs Review
-        others = [p.name for p in res.parts if p.name != name and p.name not in already_absent
-                  and p.outcome in (C.MISSING, C.NEEDS_REVIEW) and before.get(p.name) == C.PRESENT]
+        others = newly_flagged({p.name: p.outcome for p in base.parts}, {p.name: p.outcome for p in res.parts},
+                               skip={name} | set(already_absent))
         linked = [n for n in others if shares_outline(insp, name, n)]
         rows.append({
             "photo": base.label, "part": name, "outcome": r[name].outcome, "status": r[name].status,
@@ -38,6 +36,16 @@ def stress_test(insp, photo: Path, already_absent: set[str], max_area_frac: floa
             "false_alarms": [n for n in others if n not in linked],
         })
     return rows
+
+
+_SEVERITY = {C.PRESENT: 0, C.NEEDS_REVIEW: 1, C.MISSING: 2}
+
+
+def newly_flagged(before: dict[str, str], after: dict[str, str], skip: set[str]) -> list[str]:
+    """Parts whose outcome got worse (Present -> Needs Review -> Missing) between two inspections.
+    Not Inspectable on either side is not a judgement, so it never counts."""
+    return [n for n, o in after.items() if n not in skip and n in before
+            and before[n] in _SEVERITY and o in _SEVERITY and _SEVERITY[o] > _SEVERITY[before[n]]]
 
 
 def shares_outline(insp, a: str, b: str, frac: float = 0.25) -> bool:

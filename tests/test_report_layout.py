@@ -37,3 +37,30 @@ def test_photo_summary_is_one_line():
     mixed = [{"label": "A", "flagged": [_row(".003", "review", "edge-on", "clear", 2.3)]},
              {"label": "B", "flagged": [_row(".003", "review", "edge-on", "borderline", 1.2)]}]
     assert group_flagged(mixed)[0]["summary"] == "A: clear (2.3σ); B: borderline (1.2σ)"
+
+
+def test_a_part_missing_in_two_photos_with_different_scores_is_still_one_row():
+    a = _row(".021", "missing", "No matching outline (edge match 0.10, coverage 15%)", "clear", 24.8)
+    b = _row(".021", "missing", "No matching outline (edge match 0.12, coverage 18%)", "clear", 22.1)
+    a["cause"] = b["cause"] = "missing"
+    groups = group_flagged([{"label": "A", "flagged": [a]}, {"label": "B", "flagged": [b]}])
+    assert len(groups) == 1
+    assert "0.10" not in groups[0]["brief"]                # no single photo's numbers on a shared row
+    assert groups[0]["summary"] == "clear in 2 photos (22.1–24.8σ)"
+
+
+def test_review_rows_without_a_certainty_word_summarise_by_photo_only():
+    rows = [{"label": n, "flagged": [_row(".003", "review", "edge-on", None, None)]} for n in ("A", "B")]
+    assert group_flagged(rows)[0]["summary"] == "in 2 photos"
+    assert group_flagged(rows[:1])[0]["summary"] == "A"
+
+
+def test_certainty_is_not_shown_for_a_review_call_it_does_not_describe():
+    from types import SimpleNamespace as P
+    from asbuilt.report import shown_certainty
+    edge_on = P(outcome="Needs Review", status="unconfirmed", certainty="clear", distance_sigma=4.05)
+    noisy = P(outcome="Needs Review", status="missing", certainty="review", distance_sigma=0.3)
+    found = P(outcome="Present", status="present", certainty="clear", distance_sigma=5.2)
+    assert shown_certainty(edge_on) == (None, None)
+    assert shown_certainty(noisy) == ("review", 0.3)
+    assert shown_certainty(found) == ("clear", 5.2)
