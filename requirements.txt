@@ -1,15 +1,9 @@
-# Core (edge-outline check, report). Python 3.11+.
+# Core: inspection, report, tests. Python 3.11+. No GPU or PyTorch needed.
 numpy>=2.0
 opencv-python-headless>=4.9
 jinja2>=3.1
 qrcode>=7.4
-
-# Appearance check (DINOv2). Optional: run with --no-deep to skip.
-torch>=2.2
-transformers>=4.40
-safetensors>=0.4
-
-# Tests
 pytest>=8
 
-# The PDF is printed with Google Chrome or Chromium (headless), which must be installed.
+# The PDF is printed with Google Chrome or Chromium (headless). Without one, the HTML report is kept.
+# Optional DINOv2 appearance check (--deep): pip install -r requirements-deep.txt

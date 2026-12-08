@@ -1,0 +1,5 @@
+# Optional: the DINOv2 appearance check, used only with --deep (off by default).
+-r requirements.txt
+torch>=2.2
+transformers>=4.40
+safetensors>=0.4

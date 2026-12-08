@@ -1,5 +1,6 @@
 """As-built vs as-designed check: for every part in the CAD part list, decide
-PRESENT / MISSING / SUSPECT / UNCONFIRMED / NOT_VISIBLE in a real photo, with confidence and reason.
+PRESENT / MISSING / SUSPECT / UNCONFIRMED / NOT_VISIBLE in a real photo, with a reason; then a
+certainty word from measured score noise (certainty.py) and one of four final outcomes (combine.py).
 """
 from __future__ import annotations
 
@@ -11,6 +12,8 @@ from pathlib import Path
 import numpy as np
 
 from . import deep
+from .certainty import Sigma, distance, load_sigma, word
+from .combine import OUTCOMES, outcome_of, reconcile, second_opinion
 from .dataset import Case, photo_label
 from .features import (Alignment, EdgeEvidence, Gradients, Template, edge_evidence, estimate_alignment,
                        gradients, part_template, scale_params)
@@ -25,9 +28,7 @@ STATUSES = (PRESENT, MISSING, SUSPECT, UNCONFIRMED, NOT_VISIBLE)
 class Thresholds:
     edge_score: float = 0.68      # mean aligned-edge response along the CAD outline
     edge_coverage: float = 0.70   # share of outline with a clear matching edge
-    appearance_rel: float = 0.80  # DINOv2 similarity relative to the part's identical siblings
-    edge_scale: float = 0.05      # margin that gives ~73% confidence
-    appearance_scale: float = 0.08
+    appearance_rel: float = 0.80  # DINOv2 similarity relative to the part's identical siblings (--deep only)
     # Erase-and-recheck: the outline still matching this well with the part erased means the
     # edges are not the part's. On the assignment photos real parts keep at most 0.68 / 0.77
     # after erasing; thin edge-on parts along the box silhouette keep at least 0.81 / 0.87.
@@ -41,7 +42,6 @@ class PartResult:
     name: str
     value: int
     status: str
-    confidence: float
     reason: str
     area: int = 0
     raw_area: int = 0
@@ -54,6 +54,12 @@ class PartResult:
     appearance_rel: float | None = None   # raw / median of identical siblings in the same photo
     erased_score: float | None = None     # edge match left after erasing the part from the photo
     erased_coverage: float | None = None
+    distance_sigma: float | None = None   # sigmas the deciding scores must move to flip the status (certainty.py)
+    certainty: str | None = None          # clear / borderline / review (None when not in view)
+    outcome: str | None = None            # Present / Missing / Needs Review / Not Inspectable (combine.py)
+    outcome_rule: str | None = None       # why: certainty band, disagreement, or the edge pipeline's call
+    second_outcome: str | None = None     # classical inspector's outcome (None: not run for this part)
+    second_reason: str | None = None
 
 
 @dataclass
@@ -74,9 +80,13 @@ class ImageResult:
     def counts(self) -> dict[str, int]:
         return {s: len(self.by_status(s)) for s in STATUSES}
 
+    def outcome_counts(self) -> dict[str, int]:
+        return {o: sum(p.outcome == o for p in self.parts) for o in OUTCOMES}
+
     def to_dict(self) -> dict:
         d = asdict(self)
         d["counts"] = self.counts()
+        d["outcome_counts"] = self.outcome_counts()
         return d
 
 
@@ -101,53 +111,41 @@ def sibling_groups(visible: dict[str, Template]) -> dict[str, list[str]]:
     return out
 
 
-def _conf(margin: float, scale: float) -> float:
-    """Confidence from the distance to the decision threshold: 50% on the line, rising smoothly.
-
-    A logistic curve, so a part just past the threshold reads ~60-75% and only a
-    clear margin reads 95%+. `scale` is the margin that gives ~73%.
-    """
-    return float(np.clip(1.0 / (1.0 + np.exp(-abs(margin) / scale)), 0.5, 0.99))
-
-
 def decide(e: EdgeEvidence, erased: EdgeEvidence | None, rel: float | None, n_ref: int,
-           th: Thresholds) -> tuple[str, float, str]:
-    """Status, confidence and reason for one part in view.
+           th: Thresholds) -> tuple[str, str]:
+    """Status and reason for one part in view (how sure: certainty.distance, from measured noise).
 
     e:       does the photo have edges along the part's CAD outline?
     erased:  the same search after erasing the part from the photo (None: not checked). If the
              outline still matches, the edges belong to something else, typically the box
              silhouette a thin, edge-on part lies along, so they cannot prove the part is there.
-    rel:     appearance relative to the part's identical siblings (None: too few siblings).
+    rel:     appearance relative to the part's identical siblings (None: too few siblings, or --deep off).
     """
-    m_score, m_cov = e.score - th.edge_score, e.coverage - th.edge_coverage
-    edge_conf = _conf(min(m_score, m_cov), th.edge_scale)
-    if m_score < 0 or m_cov < 0:
-        return MISSING, edge_conf, (f"No matching outline in the photo (edge match {e.score:.2f}, "
-                                    f"coverage {e.coverage:.0%}).")
-    app_conf = None if rel is None else _conf(rel - th.appearance_rel, th.appearance_scale)
+    if e.score < th.edge_score or e.coverage < th.edge_coverage:
+        return MISSING, f"No matching outline in the photo (edge match {e.score:.2f}, coverage {e.coverage:.0%})."
     if rel is not None and rel < th.appearance_rel:
-        return SUSPECT, app_conf, (f"Outline found, but it looks unlike its {n_ref} identical parts "
-                                   f"(appearance {rel:.0%} of theirs). Covered, replaced or damaged? Needs review.")
+        return SUSPECT, (f"Outline found, but it looks unlike its {n_ref} identical parts "
+                         f"(appearance {rel:.0%} of theirs). Covered, replaced or damaged? Needs review.")
     unspecific = (erased is not None and erased.score >= th.erased_score
                   and erased.coverage >= th.erased_coverage)
     if unspecific and rel is None:
-        conf = _conf(min(erased.score - th.erased_score, erased.coverage - th.erased_coverage), th.edge_scale)
-        return UNCONFIRMED, conf, (f"Outline still matches with the part erased (edge match {erased.score:.2f}): "
-                                   f"the edges belong to what it lies along, so this view can't confirm it.")
+        return UNCONFIRMED, (f"Outline still matches with the part erased (edge match {erased.score:.2f}): "
+                             f"the edges belong to what it lies along, so this view can't confirm it.")
     if unspecific:
-        return PRESENT, app_conf, (f"Looks like its identical parts ({rel:.0%}); its outline alone can't "
-                                   f"prove it (it still matches with the part erased).")
-    conf = edge_conf if app_conf is None else min(edge_conf, app_conf)
-    return PRESENT, conf, (f"Outline matches (edge match {e.score:.2f}, coverage {e.coverage:.0%})"
-                           + ("" if rel is None else f"; looks like its identical parts ({rel:.0%})") + ".")
+        return PRESENT, (f"Looks like its identical parts ({rel:.0%}); its outline alone can't "
+                         f"prove it (it still matches with the part erased).")
+    return PRESENT, (f"Outline matches (edge match {e.score:.2f}, coverage {e.coverage:.0%})"
+                     + ("" if rel is None else f"; looks like its identical parts ({rel:.0%})") + ".")
 
 
 class Inspector:
-    def __init__(self, case: Case, use_deep: bool = True, thresholds: Thresholds | None = None):
+    def __init__(self, case: Case, use_deep: bool = False, thresholds: Thresholds | None = None,
+                 sigma: Sigma | None = None, use_second: bool = True):
         t0 = time.time()
         self.case = case
         self.th = thresholds or Thresholds()
+        self.sigma = sigma or load_sigma()
+        self.use_second = use_second
         self.labels = case.load_mask()
         self.h, self.w = self.labels.shape
         self.params = scale_params(self.labels.shape)
@@ -206,14 +204,14 @@ class Inspector:
         for p in self.case.parts:
             t = self.templates.get(p.name)
             if t is None:
-                results.append(PartResult(p.name, p.value, NOT_VISIBLE, 0.99,
+                results.append(PartResult(p.name, p.value, NOT_VISIBLE,
                                           "Not in this camera view (no pixels in the CAD mask)."))
                 continue
             base = dict(area=t.area, raw_area=t.raw_area, bbox=t.bbox)
             if p.name not in self.visible:
                 why = ("Hidden in this view: the mask only has scattered render speckle for it."
                        if t.area == 0 else f"Too small to judge in this view ({t.area} px).")
-                results.append(PartResult(p.name, p.value, NOT_VISIBLE, 0.9, why, **base))
+                results.append(PartResult(p.name, p.value, NOT_VISIBLE, why, **base))
                 continue
             e = evid[p.name]
             er = erased.get(p.name)
@@ -225,8 +223,24 @@ class Inspector:
                         appearance_rel=None if rel is None else round(rel, 3),
                         erased_score=None if er is None else round(er.score, 3),
                         erased_coverage=None if er is None else round(er.coverage, 3))
-            status, conf, reason = decide(e, er, rel, n_ref, self.th)
-            results.append(PartResult(p.name, p.value, status, conf, reason, **base))
+            status, reason = decide(e, er, rel, n_ref, self.th)
+            d = distance(status, e.score, e.coverage, None if er is None else er.score,
+                         None if er is None else er.coverage, self.th, self.sigma)
+            base.update(distance_sigma=round(d, 2), certainty=word(d))
+            results.append(PartResult(p.name, p.value, status, reason, **base))
+
+        second = {}
+        if self.use_second:
+            second = second_opinion(real, self.labels, self.case.parts)
+            signals.append("classical-second-opinion")
+        for r in results:
+            primary, why = outcome_of(r.status, r.certainty)
+            d = second.get(r.name)
+            r.second_outcome, r.second_reason = (None, None) if d is None else (d.outcome, d.reason)
+            r.outcome, rule = reconcile(primary, r.second_outcome)
+            r.outcome_rule = why if r.outcome == primary else rule
+            if r.outcome == primary and r.second_outcome is not None:
+                r.outcome_rule += f"; classical check {r.second_outcome}"
 
         return ImageResult(self.case.name, photo.name, photo_label(photo), self.w, self.h,
                            {"scale": round(al.scale, 4), "tx": al.tx, "ty": al.ty},

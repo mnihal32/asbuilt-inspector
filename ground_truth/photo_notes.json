@@ -1,0 +1,12 @@
+{
+ "_about": "One-line description of each photo, shown in the report. Expected outcomes live in gt.json (built from visual_labels.json).",
+ "TestCase1": {
+  "BG_00.png": "Untouched photo of the assembled box.",
+  "BG_00_TestImage.png": "Top-right bolt head and its washer erased.",
+  "BG_00_TestImage2.png": "Top-right bolt head and washer cut out, turned about 70 degrees and pasted back as a pixelated copy. Provisional key: present (judgement call).",
+  "BG_00_TestImage3.png": "Top-left bolt head scribbled over. Provisional key: needs review (judgement call)."
+ },
+ "TestCase2": {
+  "BG_00.png": "Untouched photo; the top two plate bolts are absent from the real assembly."
+ }
+}

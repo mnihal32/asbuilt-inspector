@@ -1,0 +1,132 @@
+{
+ "sigma": {
+  "edge_score": 0.0233,
+  "edge_coverage": 0.028,
+  "erased_score": 0.0354,
+  "erased_coverage": 0.0344
+ },
+ "pooled_rms": {
+  "edge_score": 0.013,
+  "edge_coverage": 0.0163,
+  "erased_score": 0.0194,
+  "erased_coverage": 0.0193
+ },
+ "by_source": {
+  "edge_score|copies": {
+   "n": 33,
+   "rms": 0.0233,
+   "p90_abs": 0.0374,
+   "max_abs": 0.077
+  },
+  "edge_score|nudges": {
+   "n": 110,
+   "rms": 0.0075,
+   "p90_abs": 0.0141,
+   "max_abs": 0.031
+  },
+  "edge_coverage|copies": {
+   "n": 33,
+   "rms": 0.028,
+   "p90_abs": 0.0322,
+   "max_abs": 0.108
+  },
+  "edge_coverage|nudges": {
+   "n": 110,
+   "rms": 0.0104,
+   "p90_abs": 0.0141,
+   "max_abs": 0.067
+  },
+  "erased_score|copies": {
+   "n": 33,
+   "rms": 0.0354,
+   "p90_abs": 0.0574,
+   "max_abs": 0.102
+  },
+  "erased_score|nudges": {
+   "n": 85,
+   "rms": 0.0058,
+   "p90_abs": 0.011,
+   "max_abs": 0.023
+  },
+  "erased_coverage|copies": {
+   "n": 33,
+   "rms": 0.0344,
+   "p90_abs": 0.059,
+   "max_abs": 0.094
+  },
+  "erased_coverage|nudges": {
+   "n": 85,
+   "rms": 0.0077,
+   "p90_abs": 0.0098,
+   "max_abs": 0.038
+  }
+ },
+ "n_samples": 522,
+ "method": "per score: the larger RMS deviation of unchanged parts over the two sources (copies, nudges); see scripts/measure_noise.py",
+ "largest": [
+  {
+   "source": "copies",
+   "case": "TestCase1",
+   "where": "BG_00_TestImage.png",
+   "part": "hex nut style 1 gradeab_iso-7_BRep_1.028",
+   "score": "edge_coverage",
+   "deviation": 0.108
+  },
+  {
+   "source": "copies",
+   "case": "TestCase1",
+   "where": "BG_00_TestImage.png",
+   "part": "M8_nuts_3",
+   "score": "erased_score",
+   "deviation": 0.102
+  },
+  {
+   "source": "copies",
+   "case": "TestCase1",
+   "where": "BG_00_TestImage.png",
+   "part": "large_washer_3",
+   "score": "erased_coverage",
+   "deviation": 0.094
+  },
+  {
+   "source": "copies",
+   "case": "TestCase1",
+   "where": "BG_00_TestImage.png",
+   "part": "M8_nuts_3",
+   "score": "edge_coverage",
+   "deviation": 0.087
+  },
+  {
+   "source": "copies",
+   "case": "TestCase1",
+   "where": "BG_00_TestImage2.png",
+   "part": "large_washer_2",
+   "score": "erased_coverage",
+   "deviation": -0.086
+  },
+  {
+   "source": "copies",
+   "case": "TestCase1",
+   "where": "BG_00_TestImage.png",
+   "part": "large_washer_3",
+   "score": "erased_score",
+   "deviation": 0.081
+  },
+  {
+   "source": "copies",
+   "case": "TestCase1",
+   "where": "BG_00_TestImage.png",
+   "part": "hex nut style 1 gradeab_iso-7_BRep_1.017",
+   "score": "edge_score",
+   "deviation": 0.077
+  },
+  {
+   "source": "copies",
+   "case": "TestCase1",
+   "where": "BG_00_TestImage2.png",
+   "part": "M8_nuts_3",
+   "score": "erased_score",
+   "deviation": 0.071
+  }
+ ]
+}
